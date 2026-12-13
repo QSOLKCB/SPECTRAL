@@ -51,7 +51,7 @@ function engine(rate){
  if(!Number.isInteger(rate)||rate<8000||rate>192000)throw Error("Invalid audio rate");
  let p=validate(defaults),voices=[],counter=0,clock=0,register=p.register,last=0,hp=0,lp=0,rng=random(p.seed),sample=null,digiOwner=null,digiPhase=0,samplePos=0,writeCount=0,manual=false;
  const hpR=Math.exp(-tau*20/rate);
- function configure(next){const n=validate({...p,...next});if(n.seed!==p.seed)rng=random(n.seed);if(n.mode!==p.mode||n.digi!==p.digi){panic();}p=n;if(p.mode==="synth"||!digiOwner)register=p.register;}
+ function configure(next){const n=validate({...p,...next});const reseed=n.seed!==p.seed;if(n.mode!==p.mode||n.digi!==p.digi){panic();}p=n;if(reseed)rng=random(p.seed);if(p.mode==="synth"||!digiOwner)register=p.register;}
  function noteOn(id,note,velocity=1,bend=0){
   if(typeof id!=="string"||!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(bend))return false;
   if(p.mode!=="synth"&&p.digi==="sample"&&!sample)return false;
@@ -63,7 +63,7 @@ function engine(rate){
  function bendPrefix(prefix,cents){if(Number.isFinite(cents))for(const v of voices)if(v.id.startsWith(prefix))v.bend=clamp(cents,-200,200);}
  function silencePrefix(prefix){voices=voices.filter(v=>!v.id.startsWith(prefix));if(digiOwner&&!voices.includes(digiOwner)){digiOwner=voices.findLast(v=>!v.releasing)||null;digiPhase=samplePos=clock=0;}if(!voices.length)panic();}
  function panic(){voices=[];digiOwner=null;clock=0;register=p.register;last=hp=lp=0;manual=false;writeCount=0;rng=random(p.seed);}
- function setSample(s){if(!s||!(s.samples instanceof Float32Array)||!Number.isInteger(s.rate)||s.rate<8000||s.rate>96000||!s.samples.length||s.samples.length>s.rate*10)throw Error("Invalid sample");panic();sample={rate:s.rate,samples:s.samples.slice()};}
+ function setSample(s){if(!s||!(s.samples instanceof Float32Array)||!Number.isInteger(s.rate)||s.rate<8000||s.rate>96000||!s.samples.length||s.samples.length>s.rate*10||!s.samples.every(x=>Number.isFinite(x)&&Math.abs(x)<=1))throw Error("Invalid sample");panic();sample={rate:s.rate,samples:s.samples.slice()};}
  function clearSample(){panic();sample=null;}
  function writeRegister(value){if(!Number.isInteger(value)||value<0||value>15)throw Error("Invalid register");if(!voices.length&&!manual){last=p.offset*(p.model==="6581"?.65:.025)*register/15;hp=lp=0;}p={...p,register:value};register=value;manual=true;}
  const hz=v=>440*Math.pow(2,(v.note-69+v.bend/100)/12);
