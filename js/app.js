@@ -5,6 +5,7 @@ globalThis.SpectralMIDI = Object.freeze({decode: function decodeMidi(data){
   if(kind===144&&b>0)return{type:"on",channel,note:a,velocity:b/127};
   if(kind===128||kind===144)return{type:"off",channel,note:a};
   if(kind===176)return{type:"cc",channel,controller:a,value:b};
+  if(kind===224){const raw=a+128*b;return{type:"bend",channel,cents:200*(raw-8192)/(raw>=8192?8191:8192)};}
   return null;
 }});
 globalThis.SpectralMIDILearn = (function learner(targets){
@@ -13,25 +14,40 @@ globalThis.SpectralMIDILearn = (function learner(targets){
   function arm(target){if(!allowed.has(target))throw Error("Invalid MIDI target");armed=target;}
   function cancel(){armed=null;}
   function clear(){bindings.clear();cancel();}
+  function valid(port,channel,cc,target){return typeof port==="string"&&port.length>0&&port.length<=512&&Number.isInteger(channel)&&channel>=0&&channel<=15&&Number.isInteger(cc)&&cc>=0&&cc<=127&&![64,120,123].includes(cc)&&allowed.has(target);}
+  function remove(port,channel,cc){return bindings.delete(key(port,channel,cc));}
+  function restore(profile){if(!profile||profile.schema!=="spectral.midi.v1"||!Array.isArray(profile.bindings)||profile.bindings.length>512)throw Error("Invalid MIDI profile");const next=new Map();for(const b of profile.bindings){if(!b||!valid(b.port,b.channel,b.cc,b.target))throw Error("Invalid MIDI binding");const id=key(b.port,b.channel,b.cc);if(next.has(id))throw Error("Duplicate MIDI binding");next.set(id,{port:b.port,channel:b.channel,cc:b.cc,target:b.target});}clear();for(const [id,b]of next)bindings.set(id,b);}
+  function snapshot(){return{schema:"spectral.midi.v1",bindings:[...bindings.values()].map(v=>({...v}))};}
   function route(port,channel,cc){
     if(typeof port!=="string"||!Number.isInteger(channel)||channel<0||channel>15||!Number.isInteger(cc)||cc<0||cc>127||[64,120,123].includes(cc))return null;
     const id=key(port,channel,cc);
-    if(armed!==null){const target=armed;armed=null;bindings.set(id,{port,channel,cc,target});return {target,learned:true};}
+    if(armed!==null){const target=armed;if(!valid(port,channel,cc,target)||(!bindings.has(id)&&bindings.size>=512))return null;armed=null;bindings.set(id,{port,channel,cc,target});return {target,learned:true};}
     const entry=bindings.get(id);
     return entry?{target:entry.target,learned:false}:null;
   }
-  return Object.freeze({arm,cancel,clear,route,armed:()=>armed,entries:()=>[...bindings.values()].map(v=>({...v}))});
+  return Object.freeze({arm,cancel,clear,route,remove,restore,snapshot,armed:()=>armed,entries:()=>[...bindings.values()].map(v=>({...v}))});
+});
+globalThis.SpectralPickup = (function pickup(){
+  const states=new Map();
+  function invalidate(target,except){for(const [key,state]of states)if(state.target===target&&key!==except)states.delete(key);}
+  function accept(key,v,current,target=key){
+    const prior=states.get(key),last=prior?.target===target?prior:null;
+    const acquired=Boolean(last?.acquired||Math.abs(v-current)<=1||(last&&(last.value-current)*(v-current)<=0));
+    states.set(key,{target,value:v,acquired});
+    return acquired;
+  }
+  return Object.freeze({reset:()=>states.clear(),invalidate,accept});
 });
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
-const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,A=globalThis.SpectralAudio,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
-let s=Q.reset(),q=T.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
+const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
+let s=Q.reset(),q=T.basis(),pair=E.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
 const notes=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"],codes=["KeyZ","KeyS","KeyX","KeyD","KeyC","KeyV","KeyG","KeyB","KeyH","KeyN","KeyJ","KeyM","KeyQ","Digit2","KeyW","Digit3","KeyE","KeyR","Digit5","KeyT","Digit6","KeyY","Digit7","KeyU"],hints="Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U".split(" ");
-const controls=["attack","decay","sustain","release","cutoff","resonance","volume","detune","fmRatio","fmIndex","drive","depth","detuneC"],rates=["rateX","rateY","rateZ","qRate"],fmt=v=>(Math.abs(v)<.0005?0:v).toFixed(3);
-function settings(){const p={};for(const id of controls){const el=$(id);p[id]=Number(el.value);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}A.configure({...p,...(dimension===3?T.modulation(q):Q.bloch(s)),dimension,wave:$("wave").value,waveB:$("waveB").value,waveC:$("waveC").value,quantum:$("quantum-mode").checked});}
+const controls=["attack","decay","sustain","release","cutoff","resonance","volume","detune","fmRatio","fmIndex","drive","depth","detuneC","detuneD"],rates=["rateX","rateY","rateZ","qRate","pairRate"],fmt=v=>(Math.abs(v)<.0005?0:v).toFixed(3);
+function settings(){const p={};for(const id of controls){const el=$(id);p[id]=Number(el.value);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}A.configure({...p,...(dimension===4?E.modulation(pair):dimension===3?T.modulation(q):Q.bloch(s)),dimension,wave:$("wave").value,waveB:$("waveB").value,waveC:$("waveC").value,waveD:$("waveD").value,quantum:$("quantum-mode").checked});}
 function sphere(){const c=$("bloch"),g=c.getContext("2d"),x=c.width/2,y=c.height/2,r=Math.min(c.width,c.height)*.36;g.clearRect(0,0,c.width,c.height);const proj=(a,b,z)=>[x+r*(.866*a-.5*b),y-r*(.25*a+.433*b+.866*z)];function line(a,b,color,width=1){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();}g.strokeStyle="#526673";g.lineWidth=1;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.stroke();for(let j=0;j<3;j++){g.beginPath();for(let i=0;i<=80;i++){const a=i*Math.PI/40,u=Math.cos(a),v=Math.sin(a),p=proj(...(j===0?[u,v,0]:j===1?[u,0,v]:[0,u,v]));i?g.lineTo(...p):g.moveTo(...p);}g.strokeStyle="#334752";g.stroke();}for(const [a,b,z,label] of [[1,0,0,"X"],[0,1,0,"Y"],[0,0,1,"Z"]]){const p=proj(a,b,z);line(proj(-a,-b,-z),p,"#667a85");g.fillStyle="#a5b9c3";g.font="12px monospace";g.fillText(label,p[0]+5,p[1]-5);}const b=Q.bloch(s),p=proj(b.x,b.y,b.z);line([x,y],p,"#52e9c1",3);g.fillStyle="#52e9c1";g.beginPath();g.arc(...p,5,0,2*Math.PI);g.fill();}
-function update(){if(dimension===3){updateQutrit();settings();return;}const b=Q.bloch(s),p=Q.probability(s);$("amplitudes").textContent="α "+fmt(s[0])+" + ("+fmt(s[1])+")i · β "+fmt(s[2])+" + ("+fmt(s[3])+")i";$("coordinates").textContent="X "+fmt(b.x)+" · Y "+fmt(b.y)+" · Z "+fmt(b.z);$("p0").textContent="P(0) "+(p*100).toFixed(1)+"%";$("p1").textContent="P(1) "+((1-p)*100).toFixed(1)+"%";$("probability").value=p;sphere();settings();}
+function update(){if(dimension===4){updatePair();settings();return;}if(dimension===3){updateQutrit();settings();return;}const b=Q.bloch(s),p=Q.probability(s);$("amplitudes").textContent="α "+fmt(s[0])+" + ("+fmt(s[1])+")i · β "+fmt(s[2])+" + ("+fmt(s[3])+")i";$("coordinates").textContent="X "+fmt(b.x)+" · Y "+fmt(b.y)+" · Z "+fmt(b.z);$("p0").textContent="P(0) "+(p*100).toFixed(1)+"%";$("p1").textContent="P(1) "+((1-p)*100).toFixed(1)+"%";$("probability").value=p;sphere();settings();}
 function updateQutrit(){
   const p=T.probabilities(q),e=T.expectations(q);
   $("q-amplitudes").textContent=["α","β","γ"].map((name,i)=>name+" "+fmt(q[2*i])+" + ("+fmt(q[2*i+1])+")i").join(" · ");
@@ -43,18 +59,24 @@ function updateQutrit(){
   const x=points.reduce((a,v,i)=>a+v[0]*p[i],0),y=points.reduce((a,v,i)=>a+v[1]*p[i],0);
   g.fillStyle="#52e9c1";g.beginPath();g.arc(x,y,6,0,2*Math.PI);g.fill();
 }
+function updatePair(){const p=E.probabilities(pair),m=E.modulation(pair);$("pair-amplitudes").textContent=p.map((_,i)=>"|"+i.toString(2).padStart(2,"0")+"⟩ "+fmt(pair[2*i])+" + ("+fmt(pair[2*i+1])+")i").join(" · ");
+  for(let i=0;i<4;i++){$("pair-p"+i).textContent="P("+i.toString(2).padStart(2,"0")+") "+(p[i]*100).toFixed(1)+"%";$("pair-meter"+i).value=p[i];}
+  $("pair-correlations").textContent="⟨XX⟩ "+fmt(m.x)+" · ⟨YY⟩ "+fmt(m.y)+" · ⟨ZZ⟩ "+fmt(m.z);
+  for(const side of ["A","B"]){const r=E.reduced(pair,side);$("pair-"+side.toLowerCase()).textContent=side+" marginal Bloch: "+[r.x,r.y,r.z].map(fmt).join(", ");}
+  $("pair-entropy").textContent="Entropy "+fmt(m.entanglement)+" bits";$("pair-entropy-meter").value=m.entanglement;}
 function modeChange(value){
-  panic();dimension=value===3?3:2;$("dimension").value=String(dimension);$("motion").checked=false;lastMotion=null;
-  for(const id of ["qubit-view","qubit-rotation","qubit-motion"])$(id).hidden=dimension===3;
-  for(const id of ["qutrit-view","q-rotation","q-motion","q-oscillator"])$(id).hidden=dimension!==3;
-  $("mapping").textContent=dimension===3?"Basis probabilities blend A/B/C. λ1 controls cutoff, λ2 controls stereo pan and B detune, λ5 controls C detune.":"Z blends oscillators A and B; X shifts cutoff by up to ±1 octave; Y modulates detune and stereo pan.";
-  $("measurement").textContent=dimension===3?"Qutrit mode · independent state":"Qubit mode · independent state";
+  panic();dimension=[2,3,4].includes(value)?value:2;$("dimension").value=String(dimension);$("motion").checked=false;lastMotion=null;
+  for(const id of ["qubit-view","qubit-rotation","qubit-motion"])$(id).hidden=dimension!==2;
+  for(const id of ["qutrit-view","q-rotation","q-motion"])$(id).hidden=dimension!==3;
+  $("q-oscillator").hidden=dimension<3;for(const id of ["pair-view","pair-rotation","pair-motion","pair-oscillator"])$(id).hidden=dimension!==4;
+  $("mapping").textContent=dimension===4?"Joint probabilities blend A/B/C/D. XX shifts cutoff; YY pans and detunes B; ZZ detunes C; entropy detunes D.":dimension===3?"Basis probabilities blend A/B/C. λ1 controls cutoff, λ2 controls stereo pan and B detune, λ5 controls C detune.":"Z blends oscillators A and B; X shifts cutoff by up to ±1 octave; Y modulates detune and stereo pan.";
+  $("measurement").textContent=dimension===4?"Two-qubit mode · independent joint state":dimension===3?"Qutrit mode · independent state":"Qubit mode · independent state";
   update();
 }
 function sync(){const active=new Set([...held.values()].map(v=>v.note));for(const [n,b]of buttons)b.classList.toggle("active",active.has(n));$("voices").textContent=A.count()+" / 12 voices";}
-async function press(id,n,velocity=1){if(!ok||held.has(id))return;const token={note:n};held.set(id,token);sync();try{await A.start();if(held.get(id)!==token)return;if(!A.noteOn(id,n,velocity))held.delete(id);status.textContent="Audio active";sync();}catch(e){if(held.get(id)===token)held.delete(id);status.textContent=e.message;sync();}}
+async function press(id,n,velocity=1){if(!ok||held.has(id))return;const token={note:n};held.set(id,token);sync();try{await A.start();if(held.get(id)!==token)return;if(!A.noteOn(id,n,velocity,id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):0))held.delete(id);status.textContent="Audio active";sync();}catch(e){if(held.get(id)===token)held.delete(id);status.textContent=e.message;sync();}}
 function release(id){held.delete(id);A.noteOff(id);sync();}
-const sustainChannels=new Set(),deferredNotes=new Set(),ports=new Map();
+const sustainChannels=new Set(),deferredNotes=new Set(),ports=new Map(),bends=new Map();
 function panic(){held.clear();sustainChannels.clear();deferredNotes.clear();A.panic();sync();}
 function updateRateReadouts(){for(const id of rates){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
 function motionSettings(){lastMotion=null;updateRateReadouts();}
@@ -64,13 +86,23 @@ function tickMotion(now){
   const elapsed=(now-lastMotion)/1000;
   if(elapsed<1/30)return;
   lastMotion=now;
-  if(dimension===3)q=T.evolve(q,Number($("generator").value),Number($("qRate").value),Math.min(.1,elapsed));
+  if(dimension===4)pair=E.evolve(pair,$("pair-generator").value,Number($("pairRate").value),Math.min(.1,elapsed));
+  else if(dimension===3)q=T.evolve(q,Number($("generator").value),Number($("qRate").value),Math.min(.1,elapsed));
   else s=Q.evolve(s,rates.slice(0,3).map(id=>Number($(id).value)),Math.min(.1,elapsed));
   update();
 }
-const learning=globalThis.SpectralMIDILearn(["depth","cutoff","resonance","volume","detune","detuneC","fmIndex","fmRatio","drive","rateX","rateY","rateZ","qRate"]);
-function showLearning(){const list=$("learn-list");list.replaceChildren();for(const b of learning.entries()){const li=document.createElement("li");li.textContent=(ports.get(b.port)?.name||"MIDI input")+" · ch "+(b.channel+1)+" · CC"+b.cc+" → "+b.target;list.append(li);}}
-function setCC(id,v){const el=$(id);el.value=String(Number(el.min)+(Number(el.max)-Number(el.min))*v/127);if(rates.includes(id))updateRateReadouts();else settings();}
+const learning=globalThis.SpectralMIDILearn(["depth","cutoff","resonance","volume","detune","detuneC","fmIndex","fmRatio","drive","rateX","rateY","rateZ","qRate","pairRate","detuneD"]);
+const takeover=globalThis.SpectralPickup();
+const factoryCC={73:"depth",72:"cutoff",91:"resonance",1:"volume",93:"detuneC",71:"fmIndex",5:"fmRatio",84:"drive"};
+function showLearning(){const list=$("learn-list");list.replaceChildren();for(const b of learning.entries()){const li=document.createElement("li");li.textContent=(ports.get(b.port)?.name||"MIDI input")+" · ch "+(b.channel+1)+" · CC"+b.cc+" → "+b.target;const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>{learning.remove(b.port,b.channel,b.cc);takeover.reset();showLearning();});li.append(remove);list.append(li);}}
+function setCC(id,v,key){
+  const el=$(id),min=Number(el.min),max=Number(el.max),before=Number(el.value);
+  if($("soft-takeover").checked&&!takeover.accept(key,v,127*(before-min)/(max-min),id))return;
+  el.value=String(min+(max-min)*v/127);
+  // Compare the actual range value after browser step rounding. Only another source loses pickup.
+  if(Number(el.value)!==before)takeover.invalidate(id,key);
+  if(rates.includes(id))updateRateReadouts();else settings();
+}
 const prefixFor=id=>"m:"+encodeURIComponent(id)+":";
 function clearMidi(prefix,immediate=false){
   for(const id of [...held.keys()])if(id.startsWith(prefix))release(id);
@@ -80,9 +112,12 @@ function clearMidi(prefix,immediate=false){
   sync();
 }
 function midiMessage(port,event){
-  if(document.hidden||!midi||ports.get(port.id)!==port)return;
+  if(!midi||ports.get(port.id)!==port)return;
   const m=globalThis.SpectralMIDI.decode(event.data);if(!m)return;
   const channel=prefixFor(port.id)+m.channel+":";
+  // Keep physical wheel position current even while playback and other CCs are suppressed.
+  if(m.type==="bend"){bends.set(channel,m.cents);if(!document.hidden)A.bendPrefix(channel,m.cents);return;}
+  if(document.hidden)return;
   if(m.type==="on"){
     const id=channel+m.note;
     deferredNotes.delete(id);
@@ -99,22 +134,23 @@ function midiMessage(port,event){
     }else if(cc===120||cc===123){clearMidi(channel,cc===120);}
     else {
       const binding=learning.route(port.id,m.channel,cc);
-      if(binding){setCC(binding.target,v);if(binding.learned){$("learn-status").textContent="Learned CC"+cc+" → "+binding.target;showLearning();}}
-      else if(cc===1||cc===7||cc===74)setCC(cc===1?"depth":cc===7?"volume":"cutoff",v);
+      if(binding){if(binding.learned)takeover.reset();setCC(binding.target,v,channel+cc+":"+binding.target);if(binding.learned){$("learn-status").textContent="Learned CC"+cc+" → "+binding.target;showLearning();}}
+      else if(cc===1||cc===7||cc===74)setCC(cc===1?"depth":cc===7?"volume":"cutoff",v,channel+cc);
     }
   }
 }
 function reconcileMidi(){
   if(!midi)return;
   const connected=new Map([...midi.inputs.values()].filter(p=>p.state==="connected").map(p=>[p.id,p]));
-  for(const [id,port]of ports)if(connected.get(id)!==port){port.onmidimessage=null;ports.delete(id);clearMidi(prefixFor(id),true);}
+  for(const [id,port]of ports)if(connected.get(id)!==port){port.onmidimessage=null;ports.delete(id);clearMidi(prefixFor(id),true);for(const key of [...bends.keys()])if(key.startsWith(prefixFor(id)))bends.delete(key);takeover.reset();}
   for(const [id,port]of connected)if(!ports.has(id)){ports.set(id,port);port.onmidimessage=e=>midiMessage(port,e);}
+  const select=$("factory-port"),previous=select.value;select.replaceChildren();for(const port of ports.values()){const opt=document.createElement("option");opt.value=port.id;opt.textContent=port.name||port.id;select.append(opt);}if(ports.has(previous))select.value=previous;else if(!ports.size){const opt=document.createElement("option");opt.value="";opt.textContent="No connected input";select.append(opt);}
   $("midi-status").textContent=ports.size?ports.size+" MIDI input(s) connected":"MIDI enabled · no connected inputs";
 }
 function stopMidi(){
   if(midi)midi.onstatechange=null;
   for(const [id,port]of ports){port.onmidimessage=null;clearMidi(prefixFor(id),true);}
-  ports.clear();midi=null;learning.cancel();$("learn-status").textContent="MIDI disabled · session mappings retained";$("midi-enable").textContent="ENABLE MIDI";$("midi-status").textContent="MIDI disabled";
+  ports.clear();bends.clear();const select=$("factory-port");select.replaceChildren();const opt=document.createElement("option");opt.value="";opt.textContent="No connected input";select.append(opt);midi=null;learning.cancel();takeover.reset();$("learn-status").textContent="MIDI disabled · session mappings retained";$("midi-enable").textContent="ENABLE MIDI";$("midi-status").textContent="MIDI disabled";
 }
 async function toggleMidi(){
   if(midi){stopMidi();return;}
@@ -126,7 +162,7 @@ async function toggleMidi(){
   }catch(e){stopMidi();$("midi-status").textContent="MIDI unavailable: "+(e.message||String(e));}
   finally{button.disabled=false;}
 }
-const basePatch={wave:"sawtooth",waveB:"sine",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,detune:0,fmRatio:2,fmIndex:0,drive:0,depth:1,rateX:0,rateY:.25,rateZ:0,motion:false,gate:null,dimension:2,waveC:"triangle",detuneC:0,qRate:.25,generator:1};
+const basePatch={wave:"sawtooth",waveB:"sine",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,detune:0,fmRatio:2,fmIndex:0,drive:0,depth:1,rateX:0,rateY:.25,rateZ:0,motion:false,gate:null,dimension:2,waveC:"triangle",detuneC:0,qRate:.25,generator:1,pairRate:.25,pairGenerator:"XX",waveD:"sine",detuneD:0,bell:null};
 const patches={
   first:{},
   bass:{wave:"square",waveB:"triangle",attack:.005,decay:.1,sustain:.8,release:.12,cutoff:740,resonance:4,drive:.22,rateY:.18,motion:true},
@@ -136,15 +172,18 @@ const patches={
   drone:{wave:"triangle",waveB:"sine",attack:.8,decay:1.4,sustain:.85,release:2.5,cutoff:1300,detune:12,fmRatio:1.5,fmIndex:.15,rateX:.045,rateY:.035,rateZ:.08,motion:true,gate:"H"},
   triad:{dimension:3,wave:"sawtooth",waveB:"square",waveC:"triangle",cutoff:950,resonance:8,drive:.3,detuneC:12,generator:7,qRate:.6,motion:true,gate:"F"},
   prism:{dimension:3,wave:"sine",waveB:"triangle",waveC:"sawtooth",attack:.4,release:1.8,detune:7,detuneC:-9,generator:8,qRate:.15,motion:true,gate:"F"},
-  ternary:{dimension:3,wave:"square",waveB:"sawtooth",waveC:"triangle",detuneC:-1200,cutoff:2300,drive:.6,fmIndex:.8,generator:5,qRate:.42,motion:true,gate:"F"}
+  ternary:{dimension:3,wave:"square",waveB:"sawtooth",waveC:"triangle",detuneC:-1200,cutoff:2300,drive:.6,fmIndex:.8,generator:5,qRate:.42,motion:true,gate:"F"},
+  bell:{dimension:4,bell:"Phi+",wave:"triangle",waveB:"sine",waveC:"square",waveD:"sawtooth",detuneD:12,attack:.45,release:1.8,pairGenerator:"IY",pairRate:.12,motion:true},
+  spooky:{dimension:4,wave:"square",waveB:"triangle",waveC:"sawtooth",waveD:"sine",detuneD:-1200,drive:.35,fmIndex:.5,pairGenerator:"XX",pairRate:.28,motion:true},
+  singlet:{dimension:4,bell:"Psi-",wave:"sawtooth",waveB:"square",waveC:"triangle",waveD:"sine",drive:.55,fmIndex:.8,pairGenerator:"ZX",pairRate:.21,motion:true}
 };
 function applyPatch(){
   const name=$("preset").value;
   if(!Object.hasOwn(patches,name))return;
   const p={...basePatch,...patches[name]};modeChange(p.dimension);
-  for(const id of [...controls,...rates,"wave","waveB","waveC","generator"])$(id).value=String(p[id]);
+  for(const id of [...controls,...rates,"wave","waveB","waveC","waveD","generator"])$(id).value=String(p[id]);$("pair-generator").value=p.pairGenerator;takeover.reset();
   $("quantum-mode").checked=true;$("motion").checked=p.motion;
-  if(dimension===3){q=T.basis();if(p.gate)q=T.gate(q,p.gate);}else{s=Q.reset();if(p.gate)s=Q.gate(s,p.gate);}
+  if(dimension===4){pair=p.bell?E.bell(p.bell):E.basis();}else if(dimension===3){q=T.basis();if(p.gate)q=T.gate(q,p.gate);}else{s=Q.reset();if(p.gate)s=Q.gate(s,p.gate);}
   motionSettings();update();$("measurement").textContent="Factory patch loaded · state reset";
 }
 function dragSphere(){
@@ -155,15 +194,27 @@ function dragSphere(){
 }
 function keyboard(){const el=$("keyboard");el.replaceChildren();buttons.clear();let w=0;for(let i=0;i<24;i++){const n=(oct+1)*12+i,b=document.createElement("button"),black=notes[n%12].includes("♯");b.type="button";b.className="key "+(black?"black":"white");if(black)b.style.setProperty("--pos",String(w-.315));else w++;const name=notes[n%12]+(Math.floor(n/12)-1);b.setAttribute("aria-label",name);const label=document.createElement("span"),hint=document.createElement("small");label.textContent=name;hint.textContent=hints[i];b.append(label,hint);b.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);press("p"+e.pointerId,n);});for(const ev of["pointerup","pointercancel","lostpointercapture"])b.addEventListener(ev,e=>release("p"+e.pointerId));b.addEventListener("click",e=>{if(e.detail===0){const id="a"+n;if(held.has(id))return;press(id,n);const token=held.get(id);setTimeout(()=>{if(held.get(id)===token)release(id);},300);}});el.append(b);buttons.set(n,b);}$("octave-value").textContent="C"+oct+"–B"+(oct+1);}
 function draw(now){tickMotion(now);const c=$("scope"),g=c.getContext("2d"),w=c.width,h=c.height;g.clearRect(0,0,w,h);g.strokeStyle="#263b46";g.lineWidth=1;g.beginPath();for(let i=0;i<=8;i++){g.moveTo(i*w/8,0);g.lineTo(i*w/8,h);}for(let i=0;i<=4;i++){g.moveTo(0,i*h/4);g.lineTo(w,i*h/4);}g.stroke();g.strokeStyle="#52e9c1";g.lineWidth=2;g.beginPath();const a=A.analyser();if(a){if(!draw.data||draw.data.length!==a.fftSize)draw.data=new Uint8Array(a.fftSize);a.getByteTimeDomainData(draw.data);for(let i=0;i<draw.data.length;i++){const x=i*w/(draw.data.length-1),y=h*draw.data[i]/256;i?g.lineTo(x,y):g.moveTo(x,y);}}else{g.moveTo(0,h/2);g.lineTo(w,h/2);}g.stroke();requestAnimationFrame(draw);}
-try{$("tests").textContent="Mathematics: "+(Q.selfTest()+T.selfTest())+" checks PASS";ok=true;}catch(e){status.textContent=e.message;$("tests").textContent="Mathematics: FAIL";return;}
+try{$("tests").textContent="Mathematics: "+(Q.selfTest()+T.selfTest()+E.selfTest())+" checks PASS";ok=true;}catch(e){status.textContent=e.message;$("tests").textContent="Mathematics: FAIL";return;}
 $("start").addEventListener("click",async()=>{try{await A.start();status.textContent="Audio active";}catch(e){status.textContent=e.message;}});$("panic").addEventListener("click",panic);
-for(const id of [...controls,"wave","waveB","waveC","quantum-mode"])$(id).addEventListener("input",settings);
-for(const id of rates)$(id).addEventListener("input",updateRateReadouts);
-for(const id of ["motion","generator"])$(id).addEventListener("input",motionSettings);
+for(const id of controls)$(id).addEventListener("input",()=>{takeover.invalidate(id);settings();});
+for(const id of ["wave","waveB","waveC","waveD","quantum-mode"])$(id).addEventListener("input",settings);
+for(const id of rates)$(id).addEventListener("input",()=>{takeover.invalidate(id);updateRateReadouts();});
+for(const id of ["motion","generator","pair-generator"])$(id).addEventListener("input",motionSettings);
 $("apply-preset").addEventListener("click",applyPatch);$("midi-enable").addEventListener("click",toggleMidi);dragSphere();
 $("dimension").addEventListener("change",()=>modeChange(Number($("dimension").value)));
 $("learn").addEventListener("click",()=>{if(!midi){$("learn-status").textContent="Enable MIDI first";return;}if(learning.armed()){learning.cancel();$("learn-status").textContent="Learning cancelled";return;}learning.arm($("learn-target").value);$("learn-status").textContent="Move a MIDI knob · click Learn again to cancel";});
-$("learn-clear").addEventListener("click",()=>{learning.clear();showLearning();$("learn-status").textContent="Mappings cleared";});
+$("learn-clear").addEventListener("click",()=>{learning.clear();takeover.reset();showLearning();$("learn-status").textContent="Mappings cleared";});
+$("soft-takeover").addEventListener("change",()=>takeover.reset());
+$("profile-save").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(learning.snapshot(),null,2)+"\n"],{type:"application/json"});if(blob.size>2097152){$("learn-status").textContent="Profile exceeds 2 MiB";return;}const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="spectral-midi.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$("profile-load").addEventListener("change",async()=>{const input=$("profile-load"),file=input.files?.[0];if(!file)return;try{if(file.size>2097152)throw Error("Profile exceeds 2 MiB");learning.restore(JSON.parse(await file.text()));takeover.reset();showLearning();$("learn-status").textContent="MIDI profile loaded";}catch(e){$("learn-status").textContent=e.message;}finally{input.value="";}});
+$("factory-midi").addEventListener("click",()=>{const port=ports.get($("factory-port").value);if(!port){$("learn-status").textContent="Select a connected MIDI input";return;}const bindings=learning.entries().filter(b=>!(b.port===port.id&&b.channel===0&&Object.hasOwn(factoryCC,b.cc)));for(const [cc,target]of Object.entries(factoryCC))bindings.push({port:port.id,channel:0,cc:Number(cc),target});try{learning.restore({schema:"spectral.midi.v1",bindings});takeover.reset();showLearning();$("learn-status").textContent="MK-425C profile assigned to selected input, channel 1";}catch(e){$("learn-status").textContent=e.message;}});
+function pairChanged(message){lastMotion=null;update();$("measurement").textContent=message;}
+$("bell-prepare").addEventListener("click",()=>{pair=E.bell($("bell-state").value);pairChanged("Bell state prepared");});
+$("pair-reset").addEventListener("click",()=>{pair=E.basis();pairChanged("Pair reset |00⟩");});
+for(const b of document.querySelectorAll("[data-pair-gate]"))b.addEventListener("click",()=>{pair=E.gate(pair,b.dataset.pairGate);pairChanged(b.dataset.pairGate);});
+for(const b of document.querySelectorAll("[data-pair-local]"))b.addEventListener("click",()=>{pair=E.local(pair,b.dataset.pairLocal,$("pair-side").value);pairChanged("Local "+b.dataset.pairLocal);});
+for(const [id,sign]of [["pair-minus",-1],["pair-plus",1]])$(id).addEventListener("click",()=>{if(!$("angle").reportValidity())return;pair=E.rotate(pair,$("pair-generator").value,sign*Number($("angle").value)*Math.PI/180);pairChanged("Pair rotation "+$("pair-generator").value);});
+$("pair-measure").addEventListener("click",()=>{if(!$("seed").reportValidity()||$("seed").value==="")return;const side=$("pair-measure-side").value,m=E.measure(pair,side,$("pair-basis").value,rng());pair=m.state;pairChanged(side+" outcome "+(side==="AB"?m.outcome.toString(2).padStart(2,"0"):m.outcome)+" · probability "+(100*m.probability).toFixed(1)+"%");});
 for(const b of document.querySelectorAll("[data-qgate]"))b.addEventListener("click",()=>{q=T.gate(q,b.dataset.qgate);lastMotion=null;update();$("measurement").textContent="Qutrit gate "+b.dataset.qgate;});
 $("q-reset").addEventListener("click",()=>{q=T.basis();lastMotion=null;update();$("measurement").textContent="Qutrit reset |0⟩";});
 for(const [id,sign] of [["q-minus",-1],["q-plus",1]])$(id).addEventListener("click",()=>{if(!$("angle").reportValidity())return;q=T.rotate(q,Number($("generator").value),sign*Number($("angle").value)*Math.PI/180);lastMotion=null;update();$("measurement").textContent="Qutrit generator λ"+$("generator").value;});

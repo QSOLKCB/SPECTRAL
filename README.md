@@ -15,7 +15,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-003 instrument with independent qubit and qutrit modes. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-004 instrument with independent qubit, qutrit and two-qubit joint modes. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -39,7 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-003 — The Third State)
+index.html                     Quantum Instrument (SYNTH-004 — Spooky Action)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -95,6 +95,16 @@ The root instrument retains SYNTH-002's qubit engine and adds an independent thr
 - **Boundary:** classical pure-state simulation, not quantum hardware, mixed-state dynamics, audio-rate evolution or deterministic audio export. No new runtime dependency.
 
 Run `vnu index.html`, `vnu --css style.css`, and `bun test tests/synth.test.js`. VNU local-file CSP informational diagnostics should be distinguished from browser failures. Real audio and hardware MIDI qualification are separate from pure and mocked tests.
+
+## SYNTH-004 — Spooky Action
+
+The third engine simulates a two-qubit pure state with four complex amplitudes in computational order 00, 01, 10, 11. Prepare any Bell state, apply local X/Y/Z/H or CNOT (A controls B), CZ and SWAP. Elementary Pauli-product evolution uses exp(−i θ P/2), θ = 2π rate Δt. Joint and subsystem projective measurement supports X and Z bases. The view shows joint probabilities, complex amplitudes, XX/YY/ZZ expectations, marginal Bloch vectors and pure-state bipartite von Neumann entropy in bits; the API exposes reduced density matrices as 2×2 arrays of [real, imaginary] pairs.
+
+The four oscillator gains are (1−d+dP00, dP01, dP10, dP11); XX modulates cutoff, YY stereo/B detune, ZZ C detune, entropy adds up to 50 cents to D detune. This is a declared creative mapping, not an experimental test of nonlocality. Quantum bypass restores oscillator A, and the twelve-voice limit includes tails. D exists only in pair mode. Each state engine is independent; switching silences voices and stops evolution. Bell Cathedral, Spooky Action and Singlet Machine are new factory patches. No hardware quantum computation, audio-rate simulation or deterministic audio capture is claimed.
+
+### Controller profiles
+
+Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (2 MiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional: once a knob approaches or crosses the parameter value it stays engaged through range-step rounding. A manual edit or another controller changing that parameter requires pickup again; loading a patch or profile and toggling takeover reset pickup. Pitch bend is per input/channel, ±2 semitones including release tails. Wheel position remains synchronized while the tab is hidden, without enabling hidden-tab playback.
 
 ## Reproducibility
 

@@ -13,7 +13,7 @@ test("MIDI channels, velocity, note-off and controllers",()=>{
     expect(M.decode([128+ch,60,1])).toEqual({type:"off",channel:ch,note:60});
   }
   expect(M.decode(new Uint8Array([176,64,127]))).toEqual({type:"cc",channel:0,controller:64,value:127});
-  for(const data of [[],[144,60],[144,128,1],[144,60,-1],[240,1,2],[224,0,64],[144,60,NaN]])expect(M.decode(data)).toBeNull();
+  for(const data of [[],[144,60],[144,128,1],[144,60,-1],[240,1,2],[144,60,NaN]])expect(M.decode(data)).toBeNull();
 });
 function mockAudio(){
   const oscillators=[];
@@ -54,6 +54,17 @@ test("voice and FM lifecycle, tails, channel silence and panic",async()=>{
     A.noteOff("q3");expect(oscillators.slice(before).every(x=>x.stopped)).toBe(true);
     A.configure({dimension:2});expect(oscillators.slice(before).every(x=>x.disconnected)).toBe(true);
     expect(A.count()).toBe(0);
+    A.configure({dimension:4,populations:[0,0,0,1],depth:1,waveD:"sine",detuneD:0,entanglement:1,quantum:true});
+    const start=oscillators.length;
+    expect(A.noteOn("m:p:0:60",60,1,100)).toBe(true);expect(oscillators.length-start).toBe(5);
+    const w=()=>[0,1,3,4].map(i=>oscillators[start+i].connections[0].gain.value);
+    expect(w()).toEqual([0,0,0,1]);expect(oscillators[start+4].detune.value).toBe(150);
+    expect(oscillators[start].detune.value).toBe(100);
+    A.bendPrefix("m:p:1:",-200);expect(oscillators[start].detune.value).toBe(100);
+    A.bendPrefix("m:p:0:",-200);expect(oscillators[start].detune.value).toBe(-200);
+    A.configure({quantum:false});expect(w()).toEqual([1,0,0,0]);
+    A.noteOff("m:p:0:60");A.bendPrefix("m:p:0:",40);expect(oscillators[start].detune.value).toBe(40);expect(oscillators.slice(start).every(x=>x.stopped)).toBe(true);
+    A.configure({dimension:2});expect(oscillators.slice(start).every(x=>x.disconnected)).toBe(true);
   }finally{A.panic();globalThis.AudioContext=previous;}
 });
 
@@ -81,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[];
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[];let panics=0;
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -93,17 +104,17 @@ function motionFixture(source){
     };
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
-  get("generator").value="1";get("quantum-mode").checked=true;
+  get("generator").value="1";get("pair-generator").value="XX";get("pair-side").value="A";get("pair-basis").value="Z";get("pair-measure-side").value="AB";get("bell-state").value="Phi+";get("quantum-mode").checked=true;
   const hadamard=element();hadamard.dataset.gate="H";
-  const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[],addEventListener(){}};
+  const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
-  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){},count:()=>0,analyser:()=>null
+  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralAudio:{
+    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(){},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn));
-  return {get,document,port,configured,hadamard,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
@@ -143,4 +154,105 @@ test("rapid on-screen rate changes preserve evolution; pause resets clock",async
   expect(h.configured.at(-1)).toEqual(before);
   h.frame(5080);
   expect(h.configured.at(-1).populations.some((v,i)=>Math.abs(v-before.populations[i])>1e-5)).toBe(true);
+});
+
+const E=globalThis.SpectralPair;
+test("two-qubit mathematical known answers",()=>expect(E.selfTest()).toBe(93));
+test("pair mode evolves under 50 Hz learned rate CCs and collapses",async()=>{
+  const h=motionFixture(appSource);h.get("dimension").value="4";await h.get("dimension").emit("change");
+  await h.get("midi-enable").emit("click");h.get("learn-target").value="pairRate";await h.get("learn").emit("click");
+  h.get("motion").checked=true;await h.get("motion").emit("input");h.frame(0);
+  let maxEntropy=0;
+  for(let i=1;i<=50;i++){h.port.onmidimessage({data:new Uint8Array([176,21,80])});h.frame(i*20);maxEntropy=Math.max(maxEntropy,h.configured.at(-1).entanglement);}
+  const expected=E.modulation(E.evolve(E.basis(),"XX",Number(h.get("pairRate").value),1)),actual=h.configured.at(-1);
+  expect(actual.populations.every((v,i)=>Math.abs(v-expected.populations[i])<1e-10)).toBe(true);
+  expect(Math.abs(actual.entanglement-expected.entanglement)<1e-10).toBe(true);
+  expect(maxEntropy>.99).toBe(true);
+  await h.get("bell-prepare").emit("click");expect(Math.abs(h.configured.at(-1).entanglement-1)<1e-10).toBe(true);
+  h.get("pair-measure-side").value="A";await h.get("pair-measure").emit("click");expect(h.configured.at(-1).entanglement<1e-10).toBe(true);
+});
+
+test("pitch bend decoder endpoints and channel",()=>{
+  expect(M.decode([224,0,0])).toEqual({type:"bend",channel:0,cents:-200});
+  expect(M.decode([225,0,64])).toEqual({type:"bend",channel:1,cents:0});
+  expect(M.decode([239,127,127])).toEqual({type:"bend",channel:15,cents:200});
+});
+test("portable MIDI profiles validate atomically and remove individual bindings",()=>{
+  const l=L(["depth","qRate"]);l.arm("depth");l.route("p",0,73);const saved=l.snapshot();
+  l.clear();l.restore(JSON.parse(JSON.stringify(saved)));expect(l.snapshot()).toEqual(saved);
+  for(const bad of [{schema:"bad",bindings:[]},{schema:saved.schema,bindings:[...saved.bindings,...saved.bindings]},{schema:saved.schema,bindings:[{port:"p",channel:0,cc:64,target:"depth"}]},{schema:saved.schema,bindings:[{port:"p",channel:0,cc:2,target:"bad"}]}]){
+    let refused=false;try{l.restore(bad);}catch{refused=true;}expect(refused).toBe(true);expect(l.snapshot()).toEqual(saved);
+  }
+  expect(l.remove("p",0,73)).toBe(true);expect(l.entries()).toEqual([]);
+});
+test("soft takeover waits for crossing and isolates controllers",()=>{
+  const p=globalThis.SpectralPickup();
+  expect(p.accept("a",0,64)).toBe(false);expect(p.accept("a",40,64)).toBe(false);
+  expect(p.accept("b",100,64)).toBe(false);expect(p.accept("a",70,64)).toBe(true);
+  expect(p.accept("a",80,70)).toBe(true);p.reset();expect(p.accept("a",80,64)).toBe(false);
+});
+test("MK-425C factory assignments route through actual MIDI handlers",async()=>{
+  const h=motionFixture(appSource);await h.get("midi-enable").emit("click");
+  h.get("factory-port").value=h.port.id;await h.get("factory-midi").emit("click");
+  for(const [cc,target] of [[73,"depth"],[72,"cutoff"],[91,"resonance"],[1,"volume"],[93,"detuneC"],[71,"fmIndex"],[5,"fmRatio"],[84,"drive"]]){
+    h.port.onmidimessage({data:new Uint8Array([176,cc,127])});expect(h.get(target).value).toBe(h.get(target).max);
+    h.port.onmidimessage({data:new Uint8Array([176,cc,0])});expect(h.get(target).value).toBe(h.get(target).min);
+  }
+});
+
+test("physical pitch bend event routes by channel, including later notes",async()=>{
+  const h=motionFixture(appSource);await h.get("midi-enable").emit("click");
+  h.port.onmidimessage({data:new Uint8Array([225,127,127])});
+  expect(h.bent.at(-1)).toEqual(["m:fixture:1:",200]);
+  h.port.onmidimessage({data:new Uint8Array([145,60,127])});
+  h.port.onmidimessage({data:new Uint8Array([144,61,127])});
+  await Promise.resolve();await Promise.resolve();
+  expect(h.played).toEqual([["m:fixture:1:60",60,1,200],["m:fixture:0:61",61,1,0]]);
+});
+
+
+/* Model the HTML range step sanitizer for the FM ratio control. */
+function steppedFM(h){
+  const el=h.get("fmRatio");el.min="0.5";el.max="8";el.step="0.5";let value=2;
+  Object.defineProperty(el,"value",{get:()=>String(value),set(v){value=Math.min(8,Math.max(.5,.5+Math.round((Number(v)-.5)/.5)*.5));}});
+  return el;
+}
+async function pickupRepro(source){
+  const h=motionFixture(source),el=steppedFM(h);
+  await h.get("midi-enable").emit("click");h.get("factory-port").value=h.port.id;await h.get("factory-midi").emit("click");
+  h.get("soft-takeover").checked=true;await h.get("soft-takeover").emit("change");
+  const send=(cc,v)=>h.port.onmidimessage({data:new Uint8Array([176,cc,v])});
+  const values=[];
+  for(const v of [24,25,26,27,32,64,127]){send(5,v);values.push(Number(el.value));}
+  return {h,el,send,values};
+}
+async function hiddenBendRepro(source){
+  const h=motionFixture(source);await h.get("midi-enable").emit("click");
+  const send=data=>h.port.onmidimessage({data:new Uint8Array(data)});
+  send([224,127,127]);send([225,0,0]);
+  h.document.hidden=true;await h.document.emit("visibilitychange");
+  const bendsBefore=h.bent.length;send([224,0,64]);send([144,62,127]);send([176,7,127]);
+  await Promise.resolve();await Promise.resolve();
+  const hiddenPlayed=h.played.length,hiddenBendCalls=h.bent.length-bendsBefore,hiddenVolume=h.get("volume").value;
+  h.document.hidden=false;await h.document.emit("visibilitychange");
+  send([144,60,127]);send([145,61,127]);await Promise.resolve();await Promise.resolve();
+  return {h,hiddenPlayed,hiddenBendCalls,hiddenVolume};
+}
+
+test("MK-425C FM ratio stays acquired through range step rounding",async()=>{
+  const {h,el,send,values}=await pickupRepro(appSource);
+  expect(values).toEqual([2,2,2,2,2.5,4.5,8]);
+  el.value="2";await el.emit("input");
+  send(5,127);expect(el.value).toBe("2");send(5,25);send(5,127);expect(el.value).toBe("8");
+  h.get("learn-target").value="fmRatio";await h.get("learn").emit("click");send(6,127);
+  send(6,0);expect(el.value).toBe("0.5");
+  send(5,127);expect(el.value).toBe("0.5");
+  send(5,0);send(5,127);expect(el.value).toBe("8");
+  h.get("preset").value="first";await h.get("apply-preset").emit("click");
+  send(5,127);expect(el.value).toBe("2");
+});
+test("hidden-tab pitch bend cache stays current without playing notes or applying CCs",async()=>{
+  const {h,hiddenPlayed,hiddenBendCalls,hiddenVolume}=await hiddenBendRepro(appSource);
+  expect(h.panics()).toBe(1);expect(hiddenPlayed).toBe(0);expect(hiddenBendCalls).toBe(0);expect(hiddenVolume).toBe("0");
+  expect(h.played).toEqual([["m:fixture:0:60",60,1,0],["m:fixture:1:61",61,1,-200]]);
 });
