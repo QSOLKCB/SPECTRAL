@@ -27,7 +27,17 @@ globalThis.SpectralMIDILearn = (function learner(targets){
   }
   return Object.freeze({arm,cancel,clear,route,remove,restore,snapshot,armed:()=>armed,entries:()=>[...bindings.values()].map(v=>({...v}))});
 });
-globalThis.SpectralPickup = (function pickup(){const prior=new Map();return Object.freeze({reset:()=>prior.clear(),accept(key,v,current){const last=prior.get(key);prior.set(key,v);return Math.abs(v-current)<=1||last!==undefined&&(last-current)*(v-current)<=0;}});});
+globalThis.SpectralPickup = (function pickup(){
+  const states=new Map();
+  function invalidate(target,except){for(const [key,state]of states)if(state.target===target&&key!==except)states.delete(key);}
+  function accept(key,v,current,target=key){
+    const prior=states.get(key),last=prior?.target===target?prior:null;
+    const acquired=Boolean(last?.acquired||Math.abs(v-current)<=1||(last&&(last.value-current)*(v-current)<=0));
+    states.set(key,{target,value:v,acquired});
+    return acquired;
+  }
+  return Object.freeze({reset:()=>states.clear(),invalidate,accept});
+});
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
@@ -85,7 +95,14 @@ const learning=globalThis.SpectralMIDILearn(["depth","cutoff","resonance","volum
 const takeover=globalThis.SpectralPickup();
 const factoryCC={73:"depth",72:"cutoff",91:"resonance",1:"volume",93:"detuneC",71:"fmIndex",5:"fmRatio",84:"drive"};
 function showLearning(){const list=$("learn-list");list.replaceChildren();for(const b of learning.entries()){const li=document.createElement("li");li.textContent=(ports.get(b.port)?.name||"MIDI input")+" · ch "+(b.channel+1)+" · CC"+b.cc+" → "+b.target;const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>{learning.remove(b.port,b.channel,b.cc);takeover.reset();showLearning();});li.append(remove);list.append(li);}}
-function setCC(id,v,key){const el=$(id),min=Number(el.min),max=Number(el.max);if($("soft-takeover").checked&&!takeover.accept(key,v,127*(Number(el.value)-min)/(max-min)))return;el.value=String(min+(max-min)*v/127);if(rates.includes(id))updateRateReadouts();else settings();}
+function setCC(id,v,key){
+  const el=$(id),min=Number(el.min),max=Number(el.max),before=Number(el.value);
+  if($("soft-takeover").checked&&!takeover.accept(key,v,127*(before-min)/(max-min),id))return;
+  el.value=String(min+(max-min)*v/127);
+  // Compare the actual range value after browser step rounding. Only another source loses pickup.
+  if(Number(el.value)!==before)takeover.invalidate(id,key);
+  if(rates.includes(id))updateRateReadouts();else settings();
+}
 const prefixFor=id=>"m:"+encodeURIComponent(id)+":";
 function clearMidi(prefix,immediate=false){
   for(const id of [...held.keys()])if(id.startsWith(prefix))release(id);
@@ -95,9 +112,12 @@ function clearMidi(prefix,immediate=false){
   sync();
 }
 function midiMessage(port,event){
-  if(document.hidden||!midi||ports.get(port.id)!==port)return;
+  if(!midi||ports.get(port.id)!==port)return;
   const m=globalThis.SpectralMIDI.decode(event.data);if(!m)return;
   const channel=prefixFor(port.id)+m.channel+":";
+  // Keep physical wheel position current even while playback and other CCs are suppressed.
+  if(m.type==="bend"){bends.set(channel,m.cents);if(!document.hidden)A.bendPrefix(channel,m.cents);return;}
+  if(document.hidden)return;
   if(m.type==="on"){
     const id=channel+m.note;
     deferredNotes.delete(id);
@@ -106,7 +126,6 @@ function midiMessage(port,event){
   }else if(m.type==="off"){
     const id=channel+m.note;
     if(sustainChannels.has(channel)&&held.has(id))deferredNotes.add(id);else release(id);
-  }else if(m.type==="bend"){bends.set(channel,m.cents);A.bendPrefix(channel,m.cents);
   }else if(m.type==="cc"){
     const cc=m.controller,v=m.value;
     if(cc===64){
@@ -177,8 +196,9 @@ function keyboard(){const el=$("keyboard");el.replaceChildren();buttons.clear();
 function draw(now){tickMotion(now);const c=$("scope"),g=c.getContext("2d"),w=c.width,h=c.height;g.clearRect(0,0,w,h);g.strokeStyle="#263b46";g.lineWidth=1;g.beginPath();for(let i=0;i<=8;i++){g.moveTo(i*w/8,0);g.lineTo(i*w/8,h);}for(let i=0;i<=4;i++){g.moveTo(0,i*h/4);g.lineTo(w,i*h/4);}g.stroke();g.strokeStyle="#52e9c1";g.lineWidth=2;g.beginPath();const a=A.analyser();if(a){if(!draw.data||draw.data.length!==a.fftSize)draw.data=new Uint8Array(a.fftSize);a.getByteTimeDomainData(draw.data);for(let i=0;i<draw.data.length;i++){const x=i*w/(draw.data.length-1),y=h*draw.data[i]/256;i?g.lineTo(x,y):g.moveTo(x,y);}}else{g.moveTo(0,h/2);g.lineTo(w,h/2);}g.stroke();requestAnimationFrame(draw);}
 try{$("tests").textContent="Mathematics: "+(Q.selfTest()+T.selfTest()+E.selfTest())+" checks PASS";ok=true;}catch(e){status.textContent=e.message;$("tests").textContent="Mathematics: FAIL";return;}
 $("start").addEventListener("click",async()=>{try{await A.start();status.textContent="Audio active";}catch(e){status.textContent=e.message;}});$("panic").addEventListener("click",panic);
-for(const id of [...controls,"wave","waveB","waveC","waveD","quantum-mode"])$(id).addEventListener("input",settings);
-for(const id of rates)$(id).addEventListener("input",updateRateReadouts);
+for(const id of controls)$(id).addEventListener("input",()=>{takeover.invalidate(id);settings();});
+for(const id of ["wave","waveB","waveC","waveD","quantum-mode"])$(id).addEventListener("input",settings);
+for(const id of rates)$(id).addEventListener("input",()=>{takeover.invalidate(id);updateRateReadouts();});
 for(const id of ["motion","generator","pair-generator"])$(id).addEventListener("input",motionSettings);
 $("apply-preset").addEventListener("click",applyPatch);$("midi-enable").addEventListener("click",toggleMidi);dragSphere();
 $("dimension").addEventListener("change",()=>modeChange(Number($("dimension").value)));

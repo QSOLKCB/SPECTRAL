@@ -104,7 +104,7 @@ The four oscillator gains are (1−d+dP00, dP01, dP10, dP11); XX modulates cutof
 
 ### Controller profiles
 
-Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (2 MiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional, waiting for a knob to approach or cross the current parameter value. Pitch bend is per input/channel, ±2 semitones including release tails.
+Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (2 MiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional: once a knob approaches or crosses the parameter value it stays engaged through range-step rounding. A manual edit or another controller changing that parameter requires pickup again; loading a patch or profile and toggling takeover reset pickup. Pitch bend is per input/channel, ±2 semitones including release tails. Wheel position remains synchronized while the tab is hidden, without enabling hidden-tab playback.
 
 ## Reproducibility
 
