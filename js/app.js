@@ -91,7 +91,7 @@ globalThis.SpectralComposer = (function composer(Q,G,I){
    mix[l]={wave:m.wave,attack:m.attack,decay:m.decay,sustain:m.sustain,release:m.release,volume:m.volume,pan:m.pan,mute:m.mute,solo:m.solo};}
   return {root:c.root,bars:c.bars,progression:c.progression,variation:c.variation,accent:c.accent,mix};
  }
- function config(c){if(!c||!Number.isInteger(c.bpm)||c.bpm<40||c.bpm>240||!num(c.gate,.1,.9))throw Error("Invalid composer tempo/gate");return {settings:validateSettings(c.settings),generator:G.validate(c.generator),bpm:c.bpm,gate:c.gate};}
+ function config(c){if(!c||!Number.isInteger(c.bpm)||c.bpm<40||c.bpm>240||!num(c.gate,.1,.9))throw Error("Invalid composer tempo/gate");return {settings:validateSettings(c.settings),generator:{...G.validate(c.generator),enabled:true},bpm:c.bpm,gate:c.gate};}
  function audible(mix,l){return !mix[l].mute&&(!lanes.some(k=>mix[k].solo)||mix[l].solo);}
  function build(raw){
   const c=config(raw),s=c.settings,g=c.generator,scale=G.scales[g.scale],engine=G.create(g.seed),random=Q.random((g.seed^0xa513f0e3)>>>0),events=[],arrangement=[],motif=[];
@@ -113,7 +113,7 @@ globalThis.SpectralComposer = (function composer(Q,G,I){
      const duration=Math.max(1,Math.round(interval*c.gate)),velocity=Math.min(127,Math.max(1,Math.round(127*ev.velocity*(accent?1.2:.82)*(section==="intro"?.8:1))));
      if(l==="C")events.push({tick,duration,lane:l,drum:ev.drum,note:drumNotes[ev.drum],velocity,outcome:ev.outcome,accent});
      else{
-      const pitches=l==="A"?[degreeNote(degree+(ev.outcome?4:0),-1)]:section==="chorus"&&j%div===0?[degreeNote(degree+melodicOffset),degreeNote(degree+melodicOffset+2),degreeNote(degree+melodicOffset+4)]:[degreeNote(degree+melodicOffset)];
+      const pitches=l==="A"?[degreeNote(degree+(ev.outcome?4:0),-1)]:section==="chorus"&&j%div===0?[degreeNote(degree+melodicOffset),degreeNote(degree),degreeNote(degree+2),degreeNote(degree+4)]:[degreeNote(degree+melodicOffset)];
       for(const note of new Set(pitches))events.push({tick,duration,lane:l,note,velocity,outcome:ev.outcome,accent});
      }
     }
@@ -184,9 +184,10 @@ globalThis.SpectralComposer = (function composer(Q,G,I){
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
-const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,G=globalThis.SpectralGenerative,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
+const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,G=globalThis.SpectralGenerative,C=globalThis.SpectralComposer,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
 let s=Q.reset(),q=T.basis(),pair=E.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
 let lfoPhase=0,lfoClock=null,arpClock=null,arpIndex=0,arpVoice=null,arpOff=0,recordPending=null,finishedWav=null;
+let composition=null,previewToken=null,previewActive=false;
 let gen=null,genSkipped=0,genEvents=0;const genLanes=["A","B","C"].map(name=>({name,next:null,voice:null,off:0}));
 const notes=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"],codes=["KeyZ","KeyS","KeyX","KeyD","KeyC","KeyV","KeyG","KeyB","KeyH","KeyN","KeyJ","KeyM","KeyQ","Digit2","KeyW","Digit3","KeyE","KeyR","Digit5","KeyT","Digit6","KeyY","Digit7","KeyU"],hints="Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U".split(" ");
 const controls=["attack","decay","sustain","release","cutoff","resonance","volume","detune","fmRatio","fmIndex","drive","depth","detuneC","detuneD","noise","ring","chorus","delayMix","delayTime","feedback","reverb","crush","lfoRate"],rates=["rateX","rateY","rateZ","qRate","pairRate"],fmt=v=>(Math.abs(v)<.0005?0:v).toFixed(3);
@@ -225,10 +226,10 @@ function modeChange(value){
   update();
 }
 function sync(){const active=new Set([...held.values()].map(v=>v.note));for(const [n,b]of buttons)b.classList.toggle("active",active.has(n));$("voices").textContent=A.count()+" / 12 voices";}
-async function press(id,n,velocity=1){if(!ok||document.hidden||held.has(id))return;const token={note:n,velocity};held.set(id,token);sync();try{await A.start();if(held.get(id)!==token)return;token.ready=true;if($("gen").checked||$("arp").checked){status.textContent=$("gen").checked?"Generative engine active":"Arpeggiator active";return;}if(!A.noteOn(id,n,velocity,id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):0))held.delete(id);status.textContent="Audio active";sync();}catch(e){if(held.get(id)===token)held.delete(id);status.textContent=e.message;sync();}}
+async function press(id,n,velocity=1){if(!ok||document.hidden||held.has(id))return;stopPreview();const token={note:n,velocity};held.set(id,token);sync();try{await A.start();if(held.get(id)!==token)return;token.ready=true;if($("gen").checked||$("arp").checked){status.textContent=$("gen").checked?"Generative engine active":"Arpeggiator active";return;}if(!A.noteOn(id,n,velocity,id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):0))held.delete(id);status.textContent="Audio active";sync();}catch(e){if(held.get(id)===token)held.delete(id);status.textContent=e.message;sync();}}
 function release(id){held.delete(id);for(const lane of genLanes)if(lane.voice?.source===id)stopGenVoice(lane);if($("gen").checked&&!held.size)resetGen();if(arpVoice?.source===id)stopArpVoice();else A.noteOff(id);sync();}
 const sustainChannels=new Set(),deferredNotes=new Set(),ports=new Map(),bends=new Map();
-function panic(){resetGen();stopArpVoice();arpClock=null;arpIndex=0;held.clear();sustainChannels.clear();deferredNotes.clear();A.panic();sync();}
+function panic(){stopPreview();resetGen();stopArpVoice();arpClock=null;arpIndex=0;held.clear();sustainChannels.clear();deferredNotes.clear();A.panic();sync();}
 function updateRateReadouts(){for(const id of rates){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
 function motionSettings(){lastMotion=null;updateRateReadouts();}
 function tickMotion(now){
@@ -313,7 +314,7 @@ async function toggleMidi(){
   }catch(e){stopMidi();$("midi-status").textContent="MIDI unavailable: "+(e.message||String(e));}
   finally{button.disabled=false;}
 }
-const basePatch={...I.defaults,generative:G.defaults,wave:"sawtooth",waveB:"sine",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,detune:0,fmRatio:2,fmIndex:0,drive:0,depth:1,rateX:0,rateY:.25,rateZ:0,motion:false,gate:null,dimension:2,waveC:"triangle",detuneC:0,qRate:.25,generator:1,pairRate:.25,pairGenerator:"XX",waveD:"sine",detuneD:0,bell:null,arp:false,arpPattern:"up",arpOctaves:"1",arpBpm:120,arpGate:.6};
+const basePatch={...I.defaults,generative:G.defaults,composer:C.defaults,wave:"sawtooth",waveB:"sine",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,detune:0,fmRatio:2,fmIndex:0,drive:0,depth:1,rateX:0,rateY:.25,rateZ:0,motion:false,gate:null,dimension:2,waveC:"triangle",detuneC:0,qRate:.25,generator:1,pairRate:.25,pairGenerator:"XX",waveD:"sine",detuneD:0,bell:null,arp:false,arpPattern:"up",arpOctaves:"1",arpBpm:120,arpGate:.6};
 const patches={
   first:{},
   bass:{wave:"square",waveB:"triangle",attack:.005,decay:.1,sustain:.8,release:.12,cutoff:740,resonance:4,drive:.22,rateY:.18,motion:true},
@@ -338,7 +339,7 @@ function applyPatch(){
   const name=$("preset").value;
   if(!Object.hasOwn(patches,name))return;
   const p={...basePatch,...patches[name]};modeChange(p.dimension);
-  for(const id of [...controls,...rates,"wave","waveB","waveC","waveD","generator"])$(id).value=String(p[id]);$("pair-generator").value=p.pairGenerator;takeover.reset();for(const id of ["oscMode","filterType","arpPattern","arpOctaves","arpBpm","arpGate"])$(id).value=String(p[id]);$("arp").checked=p.arp;writeGen(p.generative);for(const [source,target,amount]of modIds){$(source).value="off";$(target).value="cutoff";$(amount).value="0";}updateArpReadouts();lfoPhase=0;lfoClock=null;
+  for(const id of [...controls,...rates,"wave","waveB","waveC","waveD","generator"])$(id).value=String(p[id]);$("pair-generator").value=p.pairGenerator;takeover.reset();for(const id of ["oscMode","filterType","arpPattern","arpOctaves","arpBpm","arpGate"])$(id).value=String(p[id]);$("arp").checked=p.arp;writeGen(p.generative);writeComposer(p.composer);invalidateComposition();for(const [source,target,amount]of modIds){$(source).value="off";$(target).value="cutoff";$(amount).value="0";}updateArpReadouts();lfoPhase=0;lfoClock=null;
   $("quantum-mode").checked=true;$("motion").checked=p.motion;
   if(dimension===4){pair=p.bell?E.bell(p.bell):E.basis();}else if(dimension===3){q=T.basis();if(p.gate)q=T.gate(q,p.gate);}else{s=Q.reset();if(p.gate)s=Q.gate(s,p.gate);}
   motionSettings();update();$("measurement").textContent="Factory patch loaded · state reset";
@@ -347,6 +348,7 @@ function stopArpVoice(){if(arpVoice){A.noteOff(arpVoice.id);arpVoice=null;}}
 function updateArpReadouts(){for(const id of ["arpBpm","arpGate"]){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
 function tickIndustrial(now){
   if(document.hidden)return;
+  if(previewActive&&!A.compositionPlaying()){previewActive=false;$("composer-status").textContent="Preview ended · plan retained";}
   if(lfoClock===null)lfoClock=now;
   const dt=(now-lfoClock)/1000;
   if(dt>=1/30){lfoClock=now;lfoPhase=(lfoPhase+2*Math.PI*Number($("lfoRate").value)*Math.min(.1,dt))%(2*Math.PI);if(routes().some(r=>r.source==="lfo"&&r.amount!==0))settings();}
@@ -379,7 +381,7 @@ function writeGen(config){
 function updateGenReadouts(){for(const id of ["genDensity","genRateA","genRateB","genRateC"]){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
 function stopGenVoice(lane){if(lane.voice){A.noteOff(lane.voice.id);lane.voice=null;}}
 function resetGen(){for(const lane of genLanes){stopGenVoice(lane);lane.next=null;lane.off=0;$("gen-lane-"+lane.name).textContent="Idle";}gen=null;genSkipped=0;genEvents=0;$("gen-status").textContent="Hold a note · generative clock idle";}
-function changeGen(){resetGen();updateGenReadouts();}
+function changeGen(){resetGen();updateGenReadouts();invalidateComposition();}
 function tickGenerative(now){
   const roots=[...held].filter(([,v])=>v.ready).sort((a,b)=>a[1].note-b[1].note);
   if(!roots.length){if(gen)resetGen();return;}
@@ -402,22 +404,77 @@ function tickGenerative(now){
   }
   $("gen-status").textContent="Logical steps "+genEvents+" · missed grid ticks "+genSkipped;sync();
 }
+const composerLanes=["A","B","C"],composerFields=["wave","attack","decay","sustain","release","volume","pan","mute","solo"];
+const compId=(l,k)=>"comp"+l+k[0].toUpperCase()+k.slice(1);
+function readComposer(){
+  if($("compRoot").value==="")throw Error("Enter a root MIDI note");
+  const mix={};
+  for(const l of composerLanes){mix[l]={};for(const k of composerFields){const el=$(compId(l,k));mix[l][k]=k==="wave"?el.value:k==="mute"||k==="solo"?el.checked:Number(el.value);}}
+  return C.validateSettings({root:Number($("compRoot").value),bars:Number($("compBars").value),progression:$("compProgression").value,variation:Number($("compVariation").value),accent:Number($("compAccent").value),mix});
+}
+function writeComposer(c){
+  c=C.validateSettings(c);
+  for(const k of ["root","bars","progression","variation","accent"])$("comp"+k[0].toUpperCase()+k.slice(1)).value=String(c[k]);
+  for(const l of composerLanes)for(const k of composerFields){const el=$(compId(l,k));if(k==="mute"||k==="solo")el.checked=c.mix[l][k];else el.value=String(c.mix[l][k]);}
+  composerReadouts();
+}
+function composerReadouts(){
+  for(const id of ["compVariation","compAccent",...composerLanes.flatMap(l=>["attack","decay","sustain","release","volume","pan"].map(k=>compId(l,k)))])$(id+"-out").textContent=$(id).value;
+}
+function stopPreview(){
+  previewToken=null;
+  if(previewActive&&typeof A.stopComposition==="function")A.stopComposition();
+  previewActive=false;
+}
+function invalidateComposition(){stopPreview();composition=null;$("composer-plan").textContent="No frozen plan";$("composer-status").textContent="Settings changed · build a new plan";}
+function installComposition(plan){
+  composition=plan;
+  $("composer-plan").textContent=plan.arrangement.map(b=>b.bar+" "+b.section+" · degree "+b.degree+" · root "+b.root).join(" | ");
+  $("composer-status").textContent=plan.events.length+" events · "+plan.config.settings.bars+" bars · "+plan.config.bpm+" BPM · plan frozen";
+}
+function buildComposition(){
+  stopPreview();
+  installComposition(C.build({settings:readComposer(),generator:readGen(),bpm:Number($("arpBpm").value),gate:Number($("arpGate").value)}));
+}
+function requireComposition(){if(!composition)throw Error("Build or load a composition first");return composition;}
+function composerAction(fn){try{fn();}catch(e){$("composer-status").textContent=e.message;}}
+$("composer-build").addEventListener("click",()=>composerAction(buildComposition));
+$("composer-save").addEventListener("click",()=>composerAction(()=>downloadLocal(JSON.stringify(requireComposition(),null,2)+"\n","application/json","spectral-composition.json")));
+$("composer-midi").addEventListener("click",()=>composerAction(()=>downloadLocal(C.midi(requireComposition()),"audio/midi","spectral-composition.mid")));
+for(const l of ["A","B","C","mix"])$("composer-wav-"+l).addEventListener("click",()=>composerAction(()=>{const p=requireComposition();const wav=C.wav(p,l);downloadLocal(wav,"audio/wav","spectral-"+(l==="mix"?"mix":"stem-"+l)+".wav");$("composer-status").textContent="Exported "+l+" · stereo PCM16, 22050 Hz";}));
+$("composer-load").addEventListener("change",async()=>{
+  const input=$("composer-load"),file=input.files?.[0];if(!file)return;
+  try{if(file.size>2097152)throw Error("Composition exceeds 2 MiB");const p=C.replay(JSON.parse(await file.text()));
+    panic();writeComposer(p.config.settings);writeGen({...p.config.generator,enabled:$("gen").checked});$("arpBpm").value=String(p.config.bpm);$("arpGate").value=String(p.config.gate);updateArpReadouts();installComposition(p);
+  }catch(e){$("composer-status").textContent=e.message;}finally{input.value="";}
+});
+$("composer-preview").addEventListener("click",async()=>{
+  let token;
+  try{const p=requireComposition();panic();token={};previewToken=token;await A.start();if(previewToken!==token||document.hidden)return;
+    const pcm=C.render(p);if(previewToken!==token)return;
+    A.playComposition(pcm);previewActive=true;$("composer-status").textContent="Previewing frozen plan · mixer settings captured";
+  }catch(e){if(!token||previewToken===token)$("composer-status").textContent=e.message;}
+  finally{if(previewToken===token)previewToken=null;}
+});
+$("composer-stop").addEventListener("click",()=>{stopPreview();$("composer-status").textContent="Preview stopped · plan retained";});
+for(const id of ["compRoot","compBars","compProgression","compVariation","compAccent",...composerLanes.flatMap(l=>composerFields.map(k=>compId(l,k)))])$(id).addEventListener("input",()=>{composerReadouts();invalidateComposition();});
 function downloadLocal(data,type,name){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function finishRecording(){recordPending=null;if(typeof A.recordStop!=="function")return;const wav=A.recordStop();if(wav){if(wav.byteLength>44){finishedWav=wav;$("record-status").textContent="Take ready · STOP / SAVE WAV to export";}else $("record-status").textContent="No PCM captured";}}
 function drawSpectrum(a){if(!a||typeof a.getByteFrequencyData!=="function")return;const c=$("spectrum"),g=c.getContext("2d");if(!drawSpectrum.data||drawSpectrum.data.length!==a.frequencyBinCount)drawSpectrum.data=new Uint8Array(a.frequencyBinCount);a.getByteFrequencyData(drawSpectrum.data);g.clearRect(0,0,c.width,c.height);g.fillStyle="#52e9c1";const bins=96;for(let i=0;i<bins;i++){const lo=Math.floor(i*drawSpectrum.data.length/bins),hi=Math.floor((i+1)*drawSpectrum.data.length/bins);let peak=0;for(let k=lo;k<hi;k++)peak=Math.max(peak,drawSpectrum.data[k]);const h=c.height*peak/255;g.fillRect(i*c.width/bins,c.height-h,c.width/bins-1,h);}}
 const patchNumbers=[...controls,...rates,"arpBpm","arpGate","angle","seed",...modIds.map(r=>r[2])];
 const patchChoices=["wave","waveB","waveC","waveD","oscMode","filterType","generator","pair-generator","arpPattern","arpOctaves","basis","q-basis","pair-basis","pair-measure-side","bell-state","pair-side",...modIds.flatMap(r=>r.slice(0,2))];
 const patchFlags=["quantum-mode","motion","arp"];
-function patchSnapshot(){return {schema:"spectral.patch.v1",dimension,states:{qubit:s.slice(),qutrit:q.slice(),pair:pair.slice()},numbers:Object.fromEntries(patchNumbers.map(id=>[id,Number($(id).value)])),choices:Object.fromEntries(patchChoices.map(id=>[id,$(id).value])),flags:Object.fromEntries(patchFlags.map(id=>[id,$(id).checked])),generative:readGen()};}
+function patchSnapshot(){return {schema:"spectral.patch.v1",dimension,states:{qubit:s.slice(),qutrit:q.slice(),pair:pair.slice()},numbers:Object.fromEntries(patchNumbers.map(id=>[id,Number($(id).value)])),choices:Object.fromEntries(patchChoices.map(id=>[id,$(id).value])),flags:Object.fromEntries(patchFlags.map(id=>[id,$(id).checked])),generative:readGen(),composer:readComposer()};}
 function validatePatch(p){
   if(!p||p.schema!=="spectral.patch.v1"||![2,3,4].includes(p.dimension))throw Error("Invalid patch");
   for(const id of patchNumbers){const el=$(id),v=p.numbers?.[id];if(typeof v!=="number"||!Number.isFinite(v)||v<Number(el.min)||v>Number(el.max)||((id==="seed"||id==="angle"||id==="arpBpm")&&!Number.isInteger(v)))throw Error("Invalid patch number: "+id);}
   for(const id of patchChoices){const el=$(id),v=p.choices?.[id];if(typeof v!=="string"||![...el.options].some(o=>o.value===v))throw Error("Invalid patch choice: "+id);}
   for(const id of patchFlags)if(typeof p.flags?.[id]!=="boolean")throw Error("Invalid patch flag");
+  C.validateSettings(Object.hasOwn(p,"composer")?p.composer:C.defaults);
   const g=G.validate(Object.hasOwn(p,"generative")?p.generative:G.defaults);if(g.enabled&&p.flags.arp)throw Error("Choose arpeggiator or generative mode");
   for(const [key,len]of [["qubit",4],["qutrit",6],["pair",8]]){const v=p.states?.[key];if(!Array.isArray(v)||v.length!==len||!v.every(Number.isFinite)||Math.abs(Math.hypot(...v)-1)>1e-9)throw Error("Invalid patch state: "+key);}
   }
-function restorePatch(p){validatePatch(p);modeChange(p.dimension);for(const id of patchNumbers)$(id).value=String(p.numbers[id]);for(const id of patchChoices)$(id).value=p.choices[id];for(const id of patchFlags)$(id).checked=p.flags[id];writeGen(Object.hasOwn(p,"generative")?p.generative:G.defaults);
+function restorePatch(p){validatePatch(p);modeChange(p.dimension);for(const id of patchNumbers)$(id).value=String(p.numbers[id]);for(const id of patchChoices)$(id).value=p.choices[id];for(const id of patchFlags)$(id).checked=p.flags[id];writeGen(Object.hasOwn(p,"generative")?p.generative:G.defaults);writeComposer(Object.hasOwn(p,"composer")?p.composer:C.defaults);invalidateComposition();
   s=p.states.qubit.slice();q=p.states.qutrit.slice();pair=p.states.pair.slice();rng=Q.random(p.numbers.seed);takeover.reset();lfoPhase=0;lfoClock=null;motionSettings();updateArpReadouts();update();
 }
 $("patch-save").addEventListener("click",()=>{try{const p=patchSnapshot();validatePatch(p);downloadLocal(JSON.stringify(p,null,2)+"\n","application/json","spectral-patch.json");$("patch-status").textContent="Patch exported";}catch(e){$("patch-status").textContent=e.message;}});
@@ -440,7 +497,7 @@ $("arp").addEventListener("change",()=>{if($("arp").checked)$("gen").checked=fal
 $("gen").addEventListener("change",()=>{if($("gen").checked)$("arp").checked=false;panic();});
 for(const id of ["genSeed","genScale","genDensity","genPercussion","genDivA","genDivB","genDivC","genRateA","genRateB","genRateC"])$(id).addEventListener("input",changeGen);
 $("gen-restart").addEventListener("click",changeGen);
-for(const id of ["arpBpm","arpGate","arpPattern","arpOctaves"])$(id).addEventListener("input",()=>{stopArpVoice();arpClock=null;arpIndex=0;resetGen();updateArpReadouts();});
+for(const id of ["arpBpm","arpGate","arpPattern","arpOctaves"])$(id).addEventListener("input",()=>{stopArpVoice();arpClock=null;arpIndex=0;resetGen();updateArpReadouts();invalidateComposition();});
 $("record-start").addEventListener("click",async()=>{if(recordPending||finishedWav||A.recordStatus())return;const token={};recordPending=token;try{await A.start();if(recordPending!==token)return;if(document.hidden)throw Error("Recording requires visible tab");A.recordStart(30);$("record-status").textContent="Recording";}catch(e){if(recordPending===token)$("record-status").textContent=e.message;}finally{if(recordPending===token)recordPending=null;}});
 $("record-stop").addEventListener("click",()=>{finishRecording();if(finishedWav){downloadLocal(finishedWav,"audio/wav","spectral-performance.wav");finishedWav=null;$("record-status").textContent="Live WAV exported · not deterministic";}});
 $("apply-preset").addEventListener("click",applyPatch);$("midi-enable").addEventListener("click",toggleMidi);dragSphere();
@@ -468,5 +525,5 @@ for(const b of document.querySelectorAll("[data-rotate]"))b.addEventListener("cl
 function reseed(){if(!$("seed").reportValidity()||$("seed").value==="")return false;try{rng=Q.random(Number($("seed").value));$("measurement").textContent="Measurement stream reset";return true;}catch(e){$("measurement").textContent=e.message;return false;}}
 $("seed").addEventListener("change",reseed);$("reseed").addEventListener("click",reseed);$("measure").addEventListener("click",()=>{if(!$("seed").reportValidity()||$("seed").value==="")return;const axis=$("basis").value,m=Q.measure(s,axis,rng());s=m.state;$("measurement").textContent=axis+" outcome "+(axis==="Z"?m.outcome:m.outcome?"−":"+")+" · probability "+(m.probability*100).toFixed(1)+"%";update();});
 $("octave-down").addEventListener("click",()=>{panic();oct=Math.max(1,oct-1);keyboard();});$("octave-up").addEventListener("click",()=>{panic();oct=Math.min(7,oct+1);keyboard();});
-document.addEventListener("keydown",e=>{if(e.code==="Escape"){panic();return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input:not([type=range]):not([type=checkbox]),select,textarea,[contenteditable]"))return;const i=codes.indexOf(e.code);if(i<0)return;e.preventDefault();press("k"+e.code,(oct+1)*12+i);});document.addEventListener("keyup",e=>{if(codes.includes(e.code))release("k"+e.code);});window.addEventListener("blur",panic);document.addEventListener("visibilitychange",()=>{lastMotion=null;if(document.hidden){panic();lfoClock=null;finishRecording();}});keyboard();updateGenReadouts();updateArpReadouts();motionSettings();update();requestAnimationFrame(draw);
+document.addEventListener("keydown",e=>{if(e.code==="Escape"){panic();return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input:not([type=range]):not([type=checkbox]),select,textarea,[contenteditable]"))return;const i=codes.indexOf(e.code);if(i<0)return;e.preventDefault();press("k"+e.code,(oct+1)*12+i);});document.addEventListener("keyup",e=>{if(codes.includes(e.code))release("k"+e.code);});window.addEventListener("blur",panic);document.addEventListener("visibilitychange",()=>{lastMotion=null;if(document.hidden){panic();lfoClock=null;finishRecording();}});keyboard();writeComposer(C.defaults);updateGenReadouts();updateArpReadouts();motionSettings();update();requestAnimationFrame(draw);
 })();

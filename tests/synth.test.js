@@ -92,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[], silenced=[];let panics=0;
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[], silenced=[], previews=[];let panics=0;
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -110,12 +110,12 @@ function motionFixture(source){
   const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralIndustrial:globalThis.SpectralIndustrial,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},silencePrefix(prefix){silenced.push(prefix);},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
+    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},silencePrefix(prefix){silenced.push(prefix);},bendPrefix(...args){bent.push(args);},playComposition(pcm){previews.push(pcm);},stopComposition(){},compositionPlaying:()=>false,count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame","Blob","URL","setTimeout",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts){this.parts=parts;this.type=opts.type;}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
-  return {get,document,port,configured,played,bent,released,downloads,hits,silenced,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,released,downloads,hits,silenced,previews,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);

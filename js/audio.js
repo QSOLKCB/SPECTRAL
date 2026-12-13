@@ -26,7 +26,7 @@ globalThis.SpectralIndustrial = (function industrial(){
 })();
 globalThis.SpectralAudio = (function audio(){
 "use strict";
-const voices=new Map(),tails=new Set(),drums=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null;
+const voices=new Map(),tails=new Set(),drums=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null,compositionSource=null;
 const I=globalThis.SpectralIndustrial;
 let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0,...I.defaults,panOffset:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -105,7 +105,17 @@ function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voice
 function noteOff(id){const v=voices.get(id);if(!v)return;voices.delete(id);tails.add(v);const t=ctx.currentTime,e=Math.max(0,t-v.t),end=t+Math.max(.01,p.release),level=e<v.attack?v.peak*e/v.attack:e<v.attack+v.decay?v.peak+(v.sustain-v.peak)*(e-v.attack)/v.decay:v.sustain;v.env.gain.cancelScheduledValues(t);v.env.gain.setValueAtTime(level,t);v.env.gain.linearRampToValueAtTime(0,end);v.a.stop(end+.01);v.b.stop(end+.01);v.mod.stop(end+.01);if(v.c)v.c.stop(end+.01);if(v.d)v.d.stop(end+.01);if(v.noise)v.noise.stop(end+.01);}
 function bendPrefix(prefix,cents){if(!Number.isFinite(cents))return;for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix)){v.bend=clamp(cents,-200,200);blend(v);}}
 function silencePrefix(prefix){for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix))kill(v);for(const v of [...drums])if(v.id.startsWith(prefix))killDrum(v);}
-function panic(){for(const v of[...voices.values(),...tails])kill(v);for(const v of [...drums])killDrum(v);if(outputGate)smooth(outputGate.gain,0,true);}
+function panic(){stopComposition();for(const v of[...voices.values(),...tails])kill(v);for(const v of [...drums])killDrum(v);if(outputGate)smooth(outputGate.gain,0,true);}
+function stopComposition(){
+  const source=compositionSource;if(!source)return;compositionSource=null;source.onended=null;try{source.stop();}catch{}source.disconnect();
+}
+function playComposition(pcm){
+  if(!ctx||ctx.state!=="running"||typeof ctx.createBufferSource!=="function")throw Error("Composition preview unavailable");
+  if(!pcm||pcm.rate!==22050||!Number.isInteger(pcm.frames)||pcm.frames<1||pcm.frames>22050*97||!(pcm.left instanceof Float32Array)||!(pcm.right instanceof Float32Array)||pcm.left.length!==pcm.frames||pcm.right.length!==pcm.frames)throw Error("Invalid composition PCM");
+  stopComposition();const buffer=ctx.createBuffer(2,pcm.frames,pcm.rate);buffer.getChannelData(0).set(pcm.left);buffer.getChannelData(1).set(pcm.right);
+  const source=ctx.createBufferSource();source.buffer=buffer;source.connect(outputGate);compositionSource=source;
+  source.onended=()=>{if(compositionSource===source)compositionSource=null;source.disconnect();};smooth(outputGate.gain,1,true);source.start();
+}
 function recordStart(seconds=30){
   if(capture)throw Error("Recording already active");
   if(!ctx||ctx.state!=="running"||typeof ctx.createScriptProcessor!=="function")throw Error("Live PCM capture unavailable");
@@ -118,5 +128,5 @@ function recordStart(seconds=30){
 function detach(rec){if(!rec.active)return;rec.active=false;rec.node.onaudioprocess=null;outputGate.disconnect(rec.node);rec.node.disconnect();rec.mute.disconnect();}
 function recordStop(){if(!capture)return null;const rec=capture;detach(rec);capture=null;return I.wav(rec.left,rec.right,rec.rate,rec.frames);}
 function recordStatus(){return capture?{active:capture.active,seconds:capture.frames/capture.rate}:null;}
-return Object.freeze({start,configure,noteOn,noteOff,hit,bendPrefix,silencePrefix,panic,recordStart,recordStop,recordStatus,analyser:()=>scope,count:()=>voices.size+drums.size});
+return Object.freeze({start,configure,noteOn,noteOff,hit,bendPrefix,silencePrefix,panic,playComposition,stopComposition,compositionPlaying:()=>compositionSource!==null,recordStart,recordStop,recordStatus,analyser:()=>scope,count:()=>voices.size+drums.size});
 })();
