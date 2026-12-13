@@ -114,7 +114,7 @@ function motionFixture(source){
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame","Blob","URL","setTimeout",source)(
-    globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts){this.parts=parts;this.type=opts.type;}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
+    globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts={}){this.parts=parts;this.type=opts.type;this.size=parts.reduce((n,p)=>n+(typeof p==="string"?p.length:p.byteLength),0);}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
   return {get,document,port,configured,played,bent,released,downloads,hits,silenced,previews,previewStops:()=>previewStops,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
@@ -491,4 +491,70 @@ test("composer settings persist in patch and legacy patch restores defaults",asy
   await h.get("patch-save").emit("click");const p=JSON.parse(h.downloads.at(-1).parts[0]);expect(p.composer.root).toBe(67);expect(p.composer.mix.A.volume).toBe(.3);expect(p.composer.mix.B.solo).toBe(true);
   const input=h.get("patch-load");h.get("compRoot").value="60";input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("compRoot").value).toBe("67");
   delete p.composer;input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("compRoot").value).toBe("62");expect(h.get("compBSolo").checked).toBe(false);
+});
+
+const W=globalThis.SpectralWorkstation;
+function decodeStoredZip(bytes){
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=i=>d.getUint16(i,true),u32=i=>d.getUint32(i,true),str=(i,n)=>String.fromCharCode(...bytes.subarray(i,i+n));
+  const end=bytes.length-22,entries=u16(end+10),start=u32(end+16);
+  if(u32(end)!==0x06054b50||u16(end+4)||u16(end+6)||u16(end+8)!==entries||u16(end+20)||start+u32(end+12)!==end)throw Error("Bad ZIP directory");
+  let pos=start,local=0;const files=[];
+  // Independent bit-at-a-time CRC reference, not the producer's lookup table.
+  const crc=b=>{let c=0xffffffff;for(const x of b){c^=x;for(let bit=0;bit<8;bit++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+  for(let i=0;i<entries;i++){
+    if(u32(pos)!==0x02014b50||u16(pos+8)!==0||u16(pos+10)!==0||u32(pos+42)!==local)throw Error("Bad ZIP central entry");
+    const n=u16(pos+28),name=str(pos+46,n),size=u32(pos+24),hash=u32(pos+16);
+    if(u32(pos+20)!==size||u16(pos+30)||u16(pos+32)||u32(local)!==0x04034b50||u16(local+6)||u16(local+8)||u32(local+14)!==hash||u32(local+18)!==size||u32(local+22)!==size||u16(local+26)!==n||u16(local+28)||str(local+30,n)!==name)throw Error("Bad ZIP local entry");
+    const b=bytes.subarray(local+30+n,local+30+n+size);if(b.length!==size||crc(b)!==hash)throw Error("ZIP CRC mismatch");files.push({name,bytes:b});local+=30+n+size;pos+=46+n;
+  }
+  if(pos!==end||local!==start)throw Error("ZIP extent mismatch");return files;
+}
+test("production ZIP independently decodes all six exact native exports",()=>{
+ const p=C.build(compConfig()),archive=W.production(p),files=decodeStoredZip(archive);
+ expect(files.map(f=>f.name)).toEqual(W.names);
+ const ascii=s=>Uint8Array.from(s,x=>x.charCodeAt(0));
+ const expected=[ascii(JSON.stringify(p,null,2)+"\n"),C.midi(p),...["A","B","C","mix"].map(l=>new Uint8Array(C.wav(p,l)))];
+ for(let i=0;i<6;i++)expect(files[i].bytes.length===expected[i].length&&files[i].bytes.every((b,j)=>b===expected[i][j])).toBe(true);
+ expect(W.crc32(ascii("123456789"))).toBe(0xcbf43926);
+ const repeated=W.production(p);expect(archive.length===repeated.length&&archive.every((b,i)=>b===repeated[i])).toBe(true);
+ const corrupt=archive.slice();corrupt[80]^=1;let rejected=false;try{decodeStoredZip(corrupt);}catch{rejected=true;}expect(rejected).toBe(true);
+});
+test("workstation session restores frozen composition, patch, octave and MIDI mappings",async()=>{
+ const h=motionFixture(appSource);patchForm(h,htmlSource);
+ h.get("preset").value="lattice";await h.get("apply-preset").emit("click");
+ h.get("compBars").value="4";h.get("arpBpm").value="240";await h.get("octave-up").emit("click");
+ await h.get("midi-enable").emit("click");h.get("factory-port").value=h.port.id;await h.get("factory-midi").emit("click");
+ h.get("soft-takeover").checked=true;await h.get("composer-build").emit("click");await h.get("session-save").emit("click");
+ const session=JSON.parse(h.downloads.at(-1).parts[0]);expect(session.schema).toBe("spectral.session.v1");expect(session.patch.dimension).toBe(3);expect(session.octave).toBe(5);expect(session.midi.bindings.length).toBe(8);expect(session.composition.config.bpm).toBe(240);
+ h.get("preset").value="first";await h.get("apply-preset").emit("click");await h.get("learn-clear").emit("click");await h.get("octave-down").emit("click");
+ const input=h.get("session-load");input.files=[{size:1000,text:async()=>JSON.stringify(session)}];await input.emit("change");
+ expect(h.get("dimension").value).toBe("3");expect(h.get("octave-value").textContent).toBe("C5–B6");expect(h.get("soft-takeover").checked).toBe(true);expect(h.get("gen").checked).toBe(true);
+ await h.get("session-save").emit("click");expect(JSON.parse(h.downloads.at(-1).parts[0])).toEqual(session);
+ await h.get("production-zip").emit("click");expect(decodeStoredZip(h.downloads.at(-1).parts[0]).length).toBe(6);
+ const bad=JSON.parse(JSON.stringify(session));bad.midi.bindings[0].cc=64;bad.patch.numbers.cutoff=200;
+ const before=h.configured.length,panics=h.panics();input.files=[{size:1000,text:async()=>JSON.stringify(bad)}];await input.emit("change");
+ expect(h.get("session-status").textContent).toBe("Invalid MIDI binding");expect(h.configured.length).toBe(before);expect(h.panics()).toBe(panics);
+ const mismatch=JSON.parse(JSON.stringify(session));mismatch.patch.composer.root=60;input.files=[{size:1000,text:async()=>JSON.stringify(mismatch)}];await input.emit("change");
+ expect(h.get("session-status").textContent).toBe("Session plan does not match patch controls");expect(h.configured.length).toBe(before);
+ h.get("session-midi").checked=false;await h.get("session-save").emit("click");const privateSession=JSON.parse(h.downloads.at(-1).parts[0]);expect(privateSession.midi).toBeNull();
+ input.files=[{size:1000,text:async()=>JSON.stringify(privateSession)}];await input.emit("change");await h.get("profile-save").emit("click");
+ expect(JSON.parse(h.downloads.at(-1).parts[0]).bindings.length).toBe(8);
+});
+test("session import supersession and size refusal do not change current patch",async()=>{
+ const h=motionFixture(appSource);patchForm(h,htmlSource);await h.get("session-save").emit("click");
+ const session=JSON.parse(h.downloads.at(-1).parts[0]),input=h.get("session-load");let resolve;
+ input.files=[{size:1000,text:()=>new Promise(r=>{resolve=r;})}];const slow=input.emit("change");
+ const newer=JSON.parse(JSON.stringify(session));newer.octave=6;input.files=[{size:1000,text:async()=>JSON.stringify(newer)}];await input.emit("change");resolve(JSON.stringify(session));await slow;
+ expect(h.get("octave-value").textContent).toBe("C6–B7");
+ const before=h.configured.length;input.files=[{size:W.sessionCap+1,text:async()=>{throw Error("must not read");}}];await input.emit("change");
+ expect(h.get("session-status").textContent).toBe("Session exceeds 4 MiB");expect(h.configured.length).toBe(before);
+ await h.get("workstation-panic").emit("click");expect(h.panics()>0).toBe(true);
+});
+test("workstation anchors, label targets and runtime IDs remain unique",()=>{
+ const ids=[...htmlSource.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),set=new Set(ids);
+ expect(ids.length).toBe(set.size);
+ for(const m of htmlSource.matchAll(/\bhref="#([^"]+)"/g))expect(set.has(m[1])).toBe(true);
+ for(const m of appSource.matchAll(/\$\("([^"]+)"\)/g))if(!set.has(m[1]))throw Error("Missing runtime ID "+m[1]);
+ for(const m of htmlSource.matchAll(/<(label|output)\b[^>]*\bfor="([^"]+)"/g))if(!set.has(m[2]))throw Error("Missing label/output target "+m[2]);
+ expect(htmlSource.includes("connect-src 'none'")).toBe(true);
 });
