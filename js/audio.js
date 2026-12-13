@@ -26,7 +26,7 @@ globalThis.SpectralIndustrial = (function industrial(){
 })();
 globalThis.SpectralAudio = (function audio(){
 "use strict";
-const voices=new Map(),tails=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null;
+const voices=new Map(),tails=new Set(),drums=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null;
 const I=globalThis.SpectralIndustrial;
 let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0,...I.defaults,panOffset:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -76,7 +76,24 @@ function start(){if(!ctx){const C=globalThis.AudioContext||globalThis.webkitAudi
   filter.connect(pan);buildRack(pan,comp);outputGate=ctx.createGain();outputGate.gain.value=1;comp.connect(master).connect(outputGate).connect(scope).connect(ctx.destination);configure({},true);}if(ctx.state==="running")return Promise.resolve();if(!pending)pending=ctx.resume().finally(()=>{pending=null;});return pending;}
 function dispose(v){if(v.done)return;v.done=true;tails.delete(v);if(voices.get(v.id)===v)voices.delete(v.id);for(const n of[v.a,v.b,v.mod,v.fm,v.ga,v.gb,v.env,v.c,v.gc,v.d,v.gd,v.noise,v.noiseGain,v.ringDry,v.ringWet,v.ringDepth])if(n)n.disconnect();}
 function kill(v){if(v.done)return;try{v.a.stop();}catch{}try{v.b.stop();}catch{}try{v.mod.stop();}catch{}if(v.c){try{v.c.stop();}catch{}}if(v.d){try{v.d.stop();}catch{}}if(v.noise){try{v.noise.stop();}catch{}}dispose(v);}
-function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voices.has(id)||!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(bend))return false;while(voices.size+tails.size>=max&&tails.size)kill(tails.values().next().value);if(voices.size>=max)return false;const a=ctx.createOscillator(),b=ctx.createOscillator(),mod=ctx.createOscillator(),fm=ctx.createGain(),ga=ctx.createGain(),gb=ctx.createGain(),env=ctx.createGain(),t=ctx.currentTime,attack=Math.max(.005,p.attack),decay=Math.max(.005,p.decay),peak=clamp(velocity,0,1),sustain=peak*p.sustain; const base=440*Math.pow(2,(note-69)/12);a.frequency.value=b.frequency.value=base;b.type=p.waveB;mod.type="sine";mod.connect(fm).connect(a.frequency);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(peak,t+attack);env.gain.linearRampToValueAtTime(sustain,t+attack+decay);a.connect(ga).connect(env);b.connect(gb).connect(env);const v={id,a,b,mod,fm,base,ga,gb,env,t,attack,decay,peak,sustain,bend:clamp(bend,-200,200)};
+function disposeDrum(v){if(v.done)return;v.done=true;drums.delete(v);for(const n of v.nodes)n.disconnect();}
+function killDrum(v){if(v.done)return;try{v.source.stop();}catch{}disposeDrum(v);}
+function reserveVoice(){
+  while(voices.size+tails.size+drums.size>=max&&tails.size)kill(tails.values().next().value);
+  while(voices.size+tails.size+drums.size>=max&&drums.size)killDrum(drums.values().next().value);
+  return voices.size+tails.size+drums.size<max;
+}
+function hit(id,kind,velocity=1){
+  if(!ctx||ctx.state!=="running"||!["kick","hat","snare","tom"].includes(kind)||!Number.isFinite(velocity)||!reserveVoice())return false;
+  const noise=(kind==="hat"||kind==="snare")&&noiseBuffer&&typeof ctx.createBufferSource==="function";
+  const source=noise?ctx.createBufferSource():ctx.createOscillator(),env=ctx.createGain(),t=ctx.currentTime;
+  const duration={kick:.18,hat:.055,snare:.13,tom:.21}[kind],nodes=[source,env],gain=clamp(velocity,0,1)*.7;
+  if(noise){source.buffer=noiseBuffer;const f=ctx.createBiquadFilter();f.type=kind==="hat"?"highpass":"bandpass";f.frequency.value=Math.min(kind==="hat"?6500:1800,ctx.sampleRate*.45);f.Q.value=.8;source.connect(f).connect(env);nodes.push(f);}
+  else{source.type=kind==="kick"||kind==="tom"?"sine":"triangle";const hi={kick:130,hat:4400,snare:220,tom:230}[kind],lo={kick:42,hat:2300,snare:100,tom:85}[kind];source.frequency.setValueAtTime(Math.min(hi,ctx.sampleRate*.45),t);source.frequency.linearRampToValueAtTime(Math.min(lo,ctx.sampleRate*.45),t+duration*.7);source.connect(env);}
+  env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(gain,t+.003);env.gain.linearRampToValueAtTime(0,t+duration);env.connect(bus);
+  const v={id,source,nodes};drums.add(v);source.onended=()=>disposeDrum(v);smooth(outputGate.gain,1,true);source.start(t);source.stop(t+duration+.01);return true;
+}
+function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voices.has(id)||!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(bend))return false;if(!reserveVoice())return false;const a=ctx.createOscillator(),b=ctx.createOscillator(),mod=ctx.createOscillator(),fm=ctx.createGain(),ga=ctx.createGain(),gb=ctx.createGain(),env=ctx.createGain(),t=ctx.currentTime,attack=Math.max(.005,p.attack),decay=Math.max(.005,p.decay),peak=clamp(velocity,0,1),sustain=peak*p.sustain; const base=440*Math.pow(2,(note-69)/12);a.frequency.value=b.frequency.value=base;b.type=p.waveB;mod.type="sine";mod.connect(fm).connect(a.frequency);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(peak,t+attack);env.gain.linearRampToValueAtTime(sustain,t+attack+decay);a.connect(ga).connect(env);b.connect(gb).connect(env);const v={id,a,b,mod,fm,base,ga,gb,env,t,attack,decay,peak,sustain,bend:clamp(bend,-200,200)};
   if(rack){
     v.ringDry=ctx.createGain();v.ringWet=ctx.createGain();v.ringDepth=ctx.createGain();v.ringWet.gain.value=0;
     env.connect(v.ringDry).connect(bus);env.connect(v.ringWet).connect(bus);mod.connect(v.ringDepth).connect(v.ringWet.gain);
@@ -87,8 +104,8 @@ function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voice
   voices.set(id,v);smooth(outputGate.gain,1,true);blend(v,true);a.onended=()=>dispose(v);a.start(t);b.start(t);mod.start(t);if(v.c)v.c.start(t);if(v.d)v.d.start(t);if(v.noise)v.noise.start(t);return true;}
 function noteOff(id){const v=voices.get(id);if(!v)return;voices.delete(id);tails.add(v);const t=ctx.currentTime,e=Math.max(0,t-v.t),end=t+Math.max(.01,p.release),level=e<v.attack?v.peak*e/v.attack:e<v.attack+v.decay?v.peak+(v.sustain-v.peak)*(e-v.attack)/v.decay:v.sustain;v.env.gain.cancelScheduledValues(t);v.env.gain.setValueAtTime(level,t);v.env.gain.linearRampToValueAtTime(0,end);v.a.stop(end+.01);v.b.stop(end+.01);v.mod.stop(end+.01);if(v.c)v.c.stop(end+.01);if(v.d)v.d.stop(end+.01);if(v.noise)v.noise.stop(end+.01);}
 function bendPrefix(prefix,cents){if(!Number.isFinite(cents))return;for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix)){v.bend=clamp(cents,-200,200);blend(v);}}
-function silencePrefix(prefix){for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix))kill(v);}
-function panic(){for(const v of[...voices.values(),...tails])kill(v);if(outputGate)smooth(outputGate.gain,0,true);}
+function silencePrefix(prefix){for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix))kill(v);for(const v of [...drums])if(v.id.startsWith(prefix))killDrum(v);}
+function panic(){for(const v of[...voices.values(),...tails])kill(v);for(const v of [...drums])killDrum(v);if(outputGate)smooth(outputGate.gain,0,true);}
 function recordStart(seconds=30){
   if(capture)throw Error("Recording already active");
   if(!ctx||ctx.state!=="running"||typeof ctx.createScriptProcessor!=="function")throw Error("Live PCM capture unavailable");
@@ -101,5 +118,5 @@ function recordStart(seconds=30){
 function detach(rec){if(!rec.active)return;rec.active=false;rec.node.onaudioprocess=null;outputGate.disconnect(rec.node);rec.node.disconnect();rec.mute.disconnect();}
 function recordStop(){if(!capture)return null;const rec=capture;detach(rec);capture=null;return I.wav(rec.left,rec.right,rec.rate,rec.frames);}
 function recordStatus(){return capture?{active:capture.active,seconds:capture.frames/capture.rate}:null;}
-return Object.freeze({start,configure,noteOn,noteOff,bendPrefix,silencePrefix,panic,recordStart,recordStop,recordStatus,analyser:()=>scope,count:()=>voices.size});
+return Object.freeze({start,configure,noteOn,noteOff,hit,bendPrefix,silencePrefix,panic,recordStart,recordStop,recordStatus,analyser:()=>scope,count:()=>voices.size+drums.size});
 })();

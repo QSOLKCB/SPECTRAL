@@ -38,6 +38,48 @@ globalThis.SpectralPickup = (function pickup(){
   }
   return Object.freeze({reset:()=>states.clear(),invalidate,accept});
 });
+globalThis.SpectralGenerative = (function generative(Q,T,E){
+ "use strict";
+ const scales=Object.freeze({minor:Object.freeze([0,2,3,5,7,8,10]),phrygian:Object.freeze([0,1,3,5,7,8,10]),pentatonic:Object.freeze([0,3,5,7,10]),chromatic:Object.freeze([0,1,2,3,4,5,6,7,8,9,10,11])});
+ const defaults=Object.freeze({enabled:false,seed:420,scale:"minor",density:.8,divA:3,divB:4,divC:2,rateA:.31,rateB:.23,rateC:.37,percussion:true});
+ function validate(c){
+   if(!c||typeof c.enabled!=="boolean"||typeof c.percussion!=="boolean"||!Number.isInteger(c.seed)||c.seed<0||c.seed>4294967295||!Object.hasOwn(scales,c.scale)||!Number.isFinite(c.density)||c.density<0||c.density>1)throw Error("Invalid generative configuration");
+   for(const lane of ["A","B","C"])if(!Number.isInteger(c["div"+lane])||c["div"+lane]<1||c["div"+lane]>8||!Number.isFinite(c["rate"+lane])||Math.abs(c["rate"+lane])>2)throw Error("Invalid generative lane "+lane);
+   return Object.fromEntries(Object.keys(defaults).map(k=>[k,c[k]]));
+ }
+ function sample(p,u){let sum=0;for(let i=0;i<p.length;i++){sum+=p[i];if(u<sum)return i;}return p.findLastIndex(x=>x>0);}
+ function create(seed){
+   if(!Number.isInteger(seed)||seed<0||seed>4294967295)throw Error("Invalid generative seed");
+   const random=["A","B","C"].map((_,i)=>Q.random((seed^Math.imul(i+1,0x9e3779b9))>>>0));
+   let a=Q.gate(Q.reset(),"H"),b=T.gate(T.basis(),"F"),c=E.basis();const steps=[0,0,0];
+   function step(lane,dt,root,velocity,config){
+     const cfg=validate(config),i=["A","B","C"].indexOf(lane);
+     if(cfg.seed!==seed||i<0||!Number.isFinite(dt)||dt<=0||dt>1.5||!Number.isInteger(root)||root<0||root>127||!Number.isFinite(velocity)||velocity<0||velocity>1)throw Error("Invalid generative step");
+     const k=steps[i]++,rng=random[i];let outcome,probability,note=null,drum=null,p;
+     if(lane==="A"){
+       a=Q.evolve(a,[0,cfg.rateA,0],dt);const zero=Q.probability(a);p=[zero,1-zero];outcome=sample(p,rng());probability=p[outcome];note=root+(outcome?-5:-12);
+     }else if(lane==="B"){
+       b=T.evolve(b,k%2?1:5,cfg.rateB,dt);p=T.probabilities(b);outcome=sample(p,rng());probability=p[outcome];
+       const scale=scales[cfg.scale],degree=(Math.floor(k/4)+outcome*2)%scale.length;note=root+scale[degree]+(Math.floor(k/16)%2)*12;
+     }else{
+       c=E.evolve(c,"XX",cfg.rateC,dt);c=E.evolve(c,"IY",cfg.rateC*.6180339887498949,dt);
+       const m=E.measure(c,"AB","Z",rng());c=m.state;outcome=m.outcome;probability=m.probability;drum=["kick","hat","snare","tom"][outcome];
+     }
+     const active=rng()<cfg.density&&(lane!=="C"||cfg.percussion);
+     if(note!==null){while(note<0)note+=12;while(note>127)note-=12;}
+     return {lane,step:k,outcome,probability,note,drum,active,velocity:velocity*(lane==="A"?.8:lane==="B"?.65:.7)};
+   }
+   function snapshot(){return {steps:steps.slice(),qubit:a.slice(),qutrit:b.slice(),pair:c.slice()};}
+   return Object.freeze({step,snapshot});
+ }
+ function due(next,now,interval){
+   if(!Number.isFinite(now)||!Number.isFinite(interval)||interval<=0||next!==null&&!Number.isFinite(next))throw Error("Invalid grid");
+   if(next!==null&&now<next)return null;
+   const skipped=next===null?0:Math.floor((now-next)/interval);
+   return {next:next===null?now+interval:next+(skipped+1)*interval,skipped};
+ }
+ return Object.freeze({scales,defaults,validate,create,due});
+})(globalThis.SpectralQuantum,globalThis.SpectralQutrit,globalThis.SpectralPair);
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
