@@ -41,5 +41,25 @@ test("voice and FM lifecycle, tails, channel silence and panic",async()=>{
     A.silencePrefix("m:port:0:");expect(A.count()).toBe(1);
     A.panic();expect(A.count()).toBe(0);
     expect(oscillators.every(x=>x.stopped&&x.disconnected)).toBe(true);
+    A.configure({dimension:3,populations:[0,0,1],waveC:"triangle",depth:1,c:0});
+    const before=oscillators.length;
+    expect(A.noteOn("q3",60)).toBe(true);expect(oscillators.length-before).toBe(4);
+    expect(oscillators.at(-1).type).toBe("triangle");expect(oscillators.at(-1).started).toBe(true);
+    A.noteOff("q3");expect(oscillators.slice(before).every(x=>x.stopped)).toBe(true);
+    A.configure({dimension:2});expect(oscillators.slice(before).every(x=>x.disconnected)).toBe(true);
+    expect(A.count()).toBe(0);
   }finally{A.panic();globalThis.AudioContext=previous;}
+});
+
+const T=globalThis.SpectralQutrit,L=globalThis.SpectralMIDILearn;
+test("all qutrit known answers",()=>expect(T.selfTest()).toBe(65));
+test("MIDI learn isolates ports and channels and protects reserved CCs",()=>{
+  const l=L(["depth","qRate"]);
+  l.arm("qRate");expect(l.route("evolution",0,64)).toBeNull();expect(l.armed()).toBe("qRate");
+  expect(l.route("evolution",0,21)).toEqual({target:"qRate",learned:true});
+  expect(l.route("evolution",0,21)).toEqual({target:"qRate",learned:false});
+  expect(l.route("evolution",1,21)).toBeNull();expect(l.route("other",0,21)).toBeNull();
+  l.arm("depth");expect(l.route("evolution",0,120)).toBeNull();expect(l.route("evolution",0,123)).toBeNull();
+  expect(l.route("evolution",0,21)).toEqual({target:"depth",learned:true});
+  expect(l.entries().length).toBe(1);l.clear();expect(l.route("evolution",0,21)).toBeNull();
 });
