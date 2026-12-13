@@ -54,6 +54,14 @@ test("voice and FM lifecycle, tails, channel silence and panic",async()=>{
     A.noteOff("q3");expect(oscillators.slice(before).every(x=>x.stopped)).toBe(true);
     A.configure({dimension:2});expect(oscillators.slice(before).every(x=>x.disconnected)).toBe(true);
     expect(A.count()).toBe(0);
+    A.configure({dimension:4,populations:[0,0,0,1],depth:1,waveD:"sine",detuneD:0,entanglement:1,quantum:true});
+    const start=oscillators.length;
+    expect(A.noteOn("pair",60)).toBe(true);expect(oscillators.length-start).toBe(5);
+    const w=()=>[0,1,3,4].map(i=>oscillators[start+i].connections[0].gain.value);
+    expect(w()).toEqual([0,0,0,1]);expect(oscillators[start+4].detune.value).toBe(50);
+    A.configure({quantum:false});expect(w()).toEqual([1,0,0,0]);
+    A.noteOff("pair");expect(oscillators.slice(start).every(x=>x.stopped)).toBe(true);
+    A.configure({dimension:2});expect(oscillators.slice(start).every(x=>x.disconnected)).toBe(true);
   }finally{A.panic();globalThis.AudioContext=previous;}
 });
 
@@ -93,11 +101,11 @@ function motionFixture(source){
     };
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
-  get("generator").value="1";get("quantum-mode").checked=true;
+  get("generator").value="1";get("pair-generator").value="XX";get("pair-side").value="A";get("pair-basis").value="Z";get("pair-measure-side").value="AB";get("bell-state").value="Phi+";get("quantum-mode").checked=true;
   const hadamard=element();hadamard.dataset.gate="H";
   const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[],addEventListener(){}};
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
-  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralAudio:{
+  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralAudio:{
     configure(p){configured.push(p);},start:async()=>{},panic(){},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
@@ -143,4 +151,20 @@ test("rapid on-screen rate changes preserve evolution; pause resets clock",async
   expect(h.configured.at(-1)).toEqual(before);
   h.frame(5080);
   expect(h.configured.at(-1).populations.some((v,i)=>Math.abs(v-before.populations[i])>1e-5)).toBe(true);
+});
+
+const E=globalThis.SpectralPair;
+test("two-qubit mathematical known answers",()=>expect(E.selfTest()).toBe(93));
+test("pair mode evolves under 50 Hz learned rate CCs and collapses",async()=>{
+  const h=motionFixture(appSource);h.get("dimension").value="4";await h.get("dimension").emit("change");
+  await h.get("midi-enable").emit("click");h.get("learn-target").value="pairRate";await h.get("learn").emit("click");
+  h.get("motion").checked=true;await h.get("motion").emit("input");h.frame(0);
+  let maxEntropy=0;
+  for(let i=1;i<=50;i++){h.port.onmidimessage({data:new Uint8Array([176,21,80])});h.frame(i*20);maxEntropy=Math.max(maxEntropy,h.configured.at(-1).entanglement);}
+  const expected=E.modulation(E.evolve(E.basis(),"XX",Number(h.get("pairRate").value),1)),actual=h.configured.at(-1);
+  expect(actual.populations.every((v,i)=>Math.abs(v-expected.populations[i])<1e-10)).toBe(true);
+  expect(Math.abs(actual.entanglement-expected.entanglement)<1e-10).toBe(true);
+  expect(maxEntropy>.99).toBe(true);
+  await h.get("bell-prepare").emit("click");expect(Math.abs(h.configured.at(-1).entanglement-1)<1e-10).toBe(true);
+  h.get("pair-measure-side").value="A";await h.get("pair-measure").emit("click");expect(h.configured.at(-1).entanglement<1e-10).toBe(true);
 });

@@ -32,3 +32,6 @@ button:disabled{opacity:.5;cursor:default}
 #qutrit-view .prob{margin:5px 0}
 #qutrit-view .prob span{min-width:82px}
 #learn-list{font:12px ui-monospace,monospace;color:var(--dim);padding-left:22px}
+
+/* SYNTH-004 */
+#pair-view .prob{margin:5px 0}#pair-view .prob span{min-width:92px}#pair-entropy{font-size:12px}

@@ -143,3 +143,51 @@ globalThis.SpectralQutrit = (function qutrit(){
   }
   return Object.freeze({basis,gate,rotate,evolve,probabilities,expectations,measure,modulation,selfTest});
 })();
+
+// Joint pure state in computational order |00>, |01>, |10>, |11>.
+globalThis.SpectralPair = (function pairEngine(){
+  "use strict";
+  const axes=["I","X","Y","Z"],h=Math.SQRT1_2;
+  function normalize(s){if(!Array.isArray(s)||s.length!==8||!s.every(Number.isFinite))throw Error("Invalid pair state");const n=Math.hypot(...s);if(!n||!Number.isFinite(n))throw Error("Invalid norm");return s.map(x=>x/n);}
+  function basis(k=0){if(!Number.isInteger(k)||k<0||k>3)throw Error("Invalid basis");const v=Array(8).fill(0);v[k*2]=1;return v;}
+  function local(s,g,side){if((!axes.includes(g)&&g!=="H")||!["A","B"].includes(side))throw Error("Invalid local gate");const v=normalize(s),w=v.slice(),mask=side==="A"?2:1;
+    for(let i=0;i<4;i++)if(!(i&mask)){const j=i|mask,a=v[2*i],b=v[2*i+1],c=v[2*j],d=v[2*j+1];let u;
+      switch(g){case"I":u=[a,b,c,d];break;case"X":u=[c,d,a,b];break;case"Y":u=[d,-c,-b,a];break;case"Z":u=[a,b,-c,-d];break;case"H":u=[(a+c)*h,(b+d)*h,(a-c)*h,(b-d)*h];break;}
+      [w[2*i],w[2*i+1],w[2*j],w[2*j+1]]=u;}
+    return normalize(w);
+  }
+  function gate(s,g){const v=normalize(s);if(g==="CZ"){v[6]*=-1;v[7]*=-1;return v;}if(!["CNOT","SWAP"].includes(g))throw Error("Invalid joint gate");const w=Array(8).fill(0);for(let i=0;i<4;i++){const j=g==="CNOT"?(i&2?i^1:i):((i&1)<<1)|((i&2)>>1);w[2*j]=v[2*i];w[2*j+1]=v[2*i+1];}return w;}
+  function bell(name){if(!["Phi+","Phi-","Psi+","Psi-"].includes(name))throw Error("Unknown Bell state");let v=gate(local(basis(),"H","A"),"CNOT");if(name.startsWith("Psi"))v=local(v,"X","B");if(name.endsWith("-"))v=local(v,"Z","A");return v;}
+  function product(s,op){if(typeof op!=="string"||op.length!==2||![...op].every(a=>axes.includes(a)))throw Error("Invalid Pauli product");return local(local(s,op[0],"A"),op[1],"B");}
+  function expectation(s,op){const v=normalize(s),w=product(v,op);return Math.max(-1,Math.min(1,v.reduce((a,x,i)=>a+x*w[i],0)));}
+  function rotate(s,op,theta){if(!Number.isFinite(theta)||op==="II")throw Error("Invalid rotation");const v=normalize(s),w=product(v,op),c=Math.cos(theta/2),t=Math.sin(theta/2);return normalize(v.map((x,i)=>c*x+(i%2?-t*w[i-1]:t*w[i+1])));}
+  function evolve(s,op,rate,dt){if(!Number.isFinite(rate)||!Number.isFinite(dt)||dt<0)throw Error("Invalid time");return rotate(s,op,2*Math.PI*rate*dt);}
+  function probabilities(s){const v=normalize(s),p=Array.from({length:4},(_,i)=>v[2*i]**2+v[2*i+1]**2),n=p.reduce((a,b)=>a+b,0);return p.map(x=>x/n);}
+  function reduced(s,side){if(!["A","B"].includes(side))throw Error("Invalid subsystem");const e=a=>expectation(s,side==="A"?a+"I":"I"+a),x=e("X"),y=e("Y"),z=e("Z");return {x,y,z,matrix:[[[ (1+z)/2,0],[x/2,-y/2]],[[x/2,y/2],[(1-z)/2,0]]]};}
+  function entropy(s){const v=normalize(s);const mul=(i,j)=>[v[2*i]*v[2*j]-v[2*i+1]*v[2*j+1],v[2*i]*v[2*j+1]+v[2*i+1]*v[2*j]];const a=mul(0,3),b=mul(1,2),d=Math.min(.25,(a[0]-b[0])**2+(a[1]-b[1])**2);const small=2*d/(1+Math.sqrt(Math.max(0,1-4*d)));return small===0?0:-small*Math.log2(small)-(1-small)*Math.log2(1-small);}
+  function measure(s,which,b,u){if(!["AB","A","B"].includes(which)||!["Z","X"].includes(b)||!Number.isFinite(u)||u<0||u>=1)throw Error("Invalid measurement");let v=normalize(s);const sides=which==="AB"?["A","B"]:[which];if(b==="X")for(const side of sides)v=local(v,"H",side);
+    const group=i=>which==="AB"?i:which==="A"?i>>1:i&1;const p=Array(which==="AB"?4:2).fill(0);probabilities(v).forEach((x,i)=>p[group(i)]+=x);
+    let cumulative=0,outcome=p.findLastIndex(x=>x>0);for(let i=0;i<p.length;i++){cumulative+=p[i];if(u<cumulative){outcome=i;break;}}
+    v=normalize(v.map((x,i)=>group(i>>1)===outcome?x:0));if(b==="X")for(const side of sides)v=local(v,"H",side);return {outcome,probability:p[outcome],state:v};
+  }
+  function modulation(s){return {populations:probabilities(s),x:expectation(s,"XX"),y:expectation(s,"YY"),z:expectation(s,"ZZ"),c:expectation(s,"ZZ"),entanglement:entropy(s)};}
+  function selfTest(){let n=0;const ck=(v,m)=>{if(!v)throw Error("Pair test failed: "+m);n++;},near=(a,b)=>Math.abs(a-b)<1e-10,eq=(a,b)=>a.length===b.length&&a.every((x,i)=>near(x,b[i]));
+    const z=basis(),s=normalize([1,2,3,-1,-2,4,1,-3]);
+    ck(eq(probabilities(z),[1,0,0,0]),"basis");ck(eq(gate(basis(2),"CNOT"),basis(3)),"CNOT");ck(eq(gate(basis(1),"SWAP"),basis(2)),"SWAP");ck(eq(gate(basis(3),"CZ"),[0,0,0,0,0,0,-1,0]),"CZ sign");
+    for(const g of ["CNOT","CZ","SWAP"])ck(eq(gate(gate(s,g),g),s),g+" inverse");
+    for(const side of ["A","B"])for(const g of ["X","Y","Z","H"])ck(eq(local(local(s,g,side),g,side),s),"local "+side+g);
+    const signs=[[1,-1,1],[-1,1,1],[1,1,-1],[-1,-1,-1]];
+    for(const [i,name] of ["Phi+","Phi-","Psi+","Psi-"].entries()){const v=bell(name);ck(near(entropy(v),1),"Bell entropy "+name);ck(eq(["XX","YY","ZZ"].map(op=>expectation(v,op)),signs[i]),"Bell correlations "+name);for(const side of ["A","B"]){const r=reduced(v,side);ck(eq([r.x,r.y,r.z],[0,0,0]),"mixed marginal "+name+side);}}
+    ck(near(entropy(z),0),"product entropy");ck(near(entropy(local(z,"H","A")),0),"product superposition");ck(near(entropy(local(s,"Y","A")),entropy(s)),"local invariant");
+    const v=bell("Phi+");for(const b of ["Z","X"])for(const side of ["A","B","AB"])for(const u of [.2,.8]){const m=measure(v,side,b,u);ck(near(m.probability,.5)&&near(entropy(m.state),0),"collapse "+side+b);ck(measure(m.state,side,b,.3).outcome===m.outcome,"repeat "+side+b);}
+    ck(eq(measure(v,"A","Z",.8).state,basis(3)),"conditional outcome");
+    const w=rotate(z,"XX",Math.PI/2);ck(eq(w,[h,0,0,0,0,0,0,-h]),"XX sign");ck(near(entropy(w),1),"entangling evolution");
+    for(const op of ["XI","YI","ZI","IX","IY","IZ","XX","YY","ZZ","XZ","ZX"]){ck(eq(rotate(rotate(s,op,.71),op,-.71),s),"inverse "+op);ck(eq(evolve(evolve(s,op,.23,.2),op,.23,.3),evolve(s,op,.23,.5)),"composition "+op);}
+    const a=modulation(s),p=modulation(s.flatMap((x,i)=>i%2?[]:[-s[i+1],x]));ck(eq(a.populations,p.populations)&&["x","y","z","entanglement"].every(k=>near(a[k],p[k])),"global phase");
+    const partial=normalize([Math.sqrt(.8),0,0,0,0,0,Math.sqrt(.2),0]);ck(near(entropy(partial),-.8*Math.log2(.8)-.2*Math.log2(.2)),"partial entropy");
+    ck(eq(reduced(partial,"A").matrix.flat(2),[.8,0,0,0,0,0,.2,0]),"reduced density");
+    let drift=s;for(let i=0;i<1000;i++)drift=evolve(drift,["XX","ZI","IY"][i%3],.31,1/30);ck(near(Math.hypot(...drift),1),"1000 rotations");
+    for(const fn of [()=>rotate(s,"QQ",1),()=>rotate(s,"II",1),()=>measure(s,"C","Z",.1),()=>measure(s,"A","Z",1),()=>evolve(s,"XX",1,-1),()=>normalize(Array(8).fill(0))]){let rejected=false;try{fn();}catch{rejected=true;}ck(rejected,"invalid input");}return n;
+  }
+  return Object.freeze({basis,local,gate,bell,expectation,rotate,evolve,probabilities,reduced,entropy,measure,modulation,selfTest});
+})();
