@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: MIT */
+import { test, expect } from "bun:test";
+import "../js/quantum.js";
+import "../js/app.js";
+import "../js/audio.js";
+const Q=globalThis.SpectralQuantum,M=globalThis.SpectralMIDI,A=globalThis.SpectralAudio;
+test("all quantum known answers",()=>expect(Q.selfTest()).toBe(32));
+test("MIDI channels, velocity, note-off and controllers",()=>{
+  for(let ch=0;ch<16;ch++){
+    expect(M.decode([144+ch,60,127])).toEqual({type:"on",channel:ch,note:60,velocity:1});
+    expect(M.decode([144+ch,60,0])).toEqual({type:"off",channel:ch,note:60});
+    expect(M.decode([128+ch,60,1])).toEqual({type:"off",channel:ch,note:60});
+  }
+  expect(M.decode(new Uint8Array([176,64,127]))).toEqual({type:"cc",channel:0,controller:64,value:127});
+  for(const data of [[],[144,60],[144,128,1],[144,60,-1],[240,1,2],[224,0,64],[144,60,NaN]])expect(M.decode(data)).toBeNull();
+});
+function mockAudio(){
+  const oscillators=[];
+  const param=()=>({value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;}});
+  const node=()=>({connect(n){return n;},disconnect(){this.disconnected=true;},gain:param(),frequency:param(),Q:param(),pan:param(),detune:param(),threshold:param(),ratio:param()});
+  class Context{
+    constructor(){this.currentTime=0;this.sampleRate=48000;this.state="running";this.destination=node();}
+    createGain(){return node();}createBiquadFilter(){return node();}createStereoPanner(){return node();}
+    createAnalyser(){return node();}createDynamicsCompressor(){return node();}createWaveShaper(){return node();}
+    createOscillator(){const n=node();n.start=()=>{n.started=true;};n.stop=()=>{n.stopped=true;};oscillators.push(n);return n;}
+  }
+  return {Context,oscillators};
+}
+test("voice and FM lifecycle, tails, channel silence and panic",async()=>{
+  const {Context,oscillators}=mockAudio();
+  const previous=globalThis.AudioContext;globalThis.AudioContext=Context;
+  try{
+    await A.start();
+    A.configure({wave:"square",waveB:"triangle",fmRatio:2,fmIndex:1,drive:.7,depth:.5});
+    for(let i=0;i<12;i++)expect(A.noteOn("m:port:0:"+i,60+i)).toBe(true);
+    expect(A.count()).toBe(12);expect(oscillators.length).toBe(36);
+    expect(A.noteOn("overflow",60)).toBe(false);
+    A.noteOff("m:port:0:0");expect(A.count()).toBe(11);
+    expect(A.noteOn("knew",64)).toBe(true);
+    expect(oscillators.slice(0,3).every(x=>x.stopped&&x.disconnected)).toBe(true);
+    A.silencePrefix("m:port:0:");expect(A.count()).toBe(1);
+    A.panic();expect(A.count()).toBe(0);
+    expect(oscillators.every(x=>x.stopped&&x.disconnected)).toBe(true);
+  }finally{A.panic();globalThis.AudioContext=previous;}
+});
