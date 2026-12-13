@@ -104,7 +104,7 @@ The four oscillator gains are (1−d+dP00, dP01, dP10, dP11); XX modulates cutof
 
 ### Controller profiles
 
-Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (256 KiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional, waiting for a knob to approach or cross the current parameter value. Pitch bend is per input/channel, ±2 semitones including release tails.
+Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (2 MiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional, waiting for a knob to approach or cross the current parameter value. Pitch bend is per input/channel, ±2 semitones including release tails.
 
 ## Reproducibility
 

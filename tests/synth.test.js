@@ -92,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[];
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[];
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -109,12 +109,12 @@ function motionFixture(source){
   const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[],addEventListener(){}};
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){},bendPrefix(){},count:()=>0,analyser:()=>null
+    configure(p){configured.push(p);},start:async()=>{},panic(){},noteOn(...args){played.push(args);return true;},noteOff(){},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn));
-  return {get,document,port,configured,hadamard,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,hadamard,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
@@ -198,4 +198,14 @@ test("MK-425C factory assignments route through actual MIDI handlers",async()=>{
     h.port.onmidimessage({data:new Uint8Array([176,cc,127])});expect(h.get(target).value).toBe(h.get(target).max);
     h.port.onmidimessage({data:new Uint8Array([176,cc,0])});expect(h.get(target).value).toBe(h.get(target).min);
   }
+});
+
+test("physical pitch bend event routes by channel, including later notes",async()=>{
+  const h=motionFixture(appSource);await h.get("midi-enable").emit("click");
+  h.port.onmidimessage({data:new Uint8Array([225,127,127])});
+  expect(h.bent.at(-1)).toEqual(["m:fixture:1:",200]);
+  h.port.onmidimessage({data:new Uint8Array([145,60,127])});
+  h.port.onmidimessage({data:new Uint8Array([144,61,127])});
+  await Promise.resolve();await Promise.resolve();
+  expect(h.played).toEqual([["m:fixture:1:60",60,1,200],["m:fixture:0:61",61,1,0]]);
 });

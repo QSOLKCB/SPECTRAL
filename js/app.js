@@ -125,13 +125,13 @@ function reconcileMidi(){
   const connected=new Map([...midi.inputs.values()].filter(p=>p.state==="connected").map(p=>[p.id,p]));
   for(const [id,port]of ports)if(connected.get(id)!==port){port.onmidimessage=null;ports.delete(id);clearMidi(prefixFor(id),true);for(const key of [...bends.keys()])if(key.startsWith(prefixFor(id)))bends.delete(key);takeover.reset();}
   for(const [id,port]of connected)if(!ports.has(id)){ports.set(id,port);port.onmidimessage=e=>midiMessage(port,e);}
-  const select=$("factory-port"),previous=select.value;select.replaceChildren();for(const port of ports.values()){const opt=document.createElement("option");opt.value=port.id;opt.textContent=port.name||port.id;select.append(opt);}if(ports.has(previous))select.value=previous;
+  const select=$("factory-port"),previous=select.value;select.replaceChildren();for(const port of ports.values()){const opt=document.createElement("option");opt.value=port.id;opt.textContent=port.name||port.id;select.append(opt);}if(ports.has(previous))select.value=previous;else if(!ports.size){const opt=document.createElement("option");opt.value="";opt.textContent="No connected input";select.append(opt);}
   $("midi-status").textContent=ports.size?ports.size+" MIDI input(s) connected":"MIDI enabled · no connected inputs";
 }
 function stopMidi(){
   if(midi)midi.onstatechange=null;
   for(const [id,port]of ports){port.onmidimessage=null;clearMidi(prefixFor(id),true);}
-  ports.clear();bends.clear();$("factory-port").replaceChildren();midi=null;learning.cancel();takeover.reset();$("learn-status").textContent="MIDI disabled · session mappings retained";$("midi-enable").textContent="ENABLE MIDI";$("midi-status").textContent="MIDI disabled";
+  ports.clear();bends.clear();const select=$("factory-port");select.replaceChildren();const opt=document.createElement("option");opt.value="";opt.textContent="No connected input";select.append(opt);midi=null;learning.cancel();takeover.reset();$("learn-status").textContent="MIDI disabled · session mappings retained";$("midi-enable").textContent="ENABLE MIDI";$("midi-status").textContent="MIDI disabled";
 }
 async function toggleMidi(){
   if(midi){stopMidi();return;}
@@ -185,8 +185,8 @@ $("dimension").addEventListener("change",()=>modeChange(Number($("dimension").va
 $("learn").addEventListener("click",()=>{if(!midi){$("learn-status").textContent="Enable MIDI first";return;}if(learning.armed()){learning.cancel();$("learn-status").textContent="Learning cancelled";return;}learning.arm($("learn-target").value);$("learn-status").textContent="Move a MIDI knob · click Learn again to cancel";});
 $("learn-clear").addEventListener("click",()=>{learning.clear();takeover.reset();showLearning();$("learn-status").textContent="Mappings cleared";});
 $("soft-takeover").addEventListener("change",()=>takeover.reset());
-$("profile-save").addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(learning.snapshot(),null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="spectral-midi.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-$("profile-load").addEventListener("change",async()=>{const input=$("profile-load"),file=input.files?.[0];if(!file)return;try{if(file.size>262144)throw Error("Profile exceeds 256 KiB");learning.restore(JSON.parse(await file.text()));takeover.reset();showLearning();$("learn-status").textContent="MIDI profile loaded";}catch(e){$("learn-status").textContent=e.message;}finally{input.value="";}});
+$("profile-save").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(learning.snapshot(),null,2)+"\n"],{type:"application/json"});if(blob.size>2097152){$("learn-status").textContent="Profile exceeds 2 MiB";return;}const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="spectral-midi.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$("profile-load").addEventListener("change",async()=>{const input=$("profile-load"),file=input.files?.[0];if(!file)return;try{if(file.size>2097152)throw Error("Profile exceeds 2 MiB");learning.restore(JSON.parse(await file.text()));takeover.reset();showLearning();$("learn-status").textContent="MIDI profile loaded";}catch(e){$("learn-status").textContent=e.message;}finally{input.value="";}});
 $("factory-midi").addEventListener("click",()=>{const port=ports.get($("factory-port").value);if(!port){$("learn-status").textContent="Select a connected MIDI input";return;}const bindings=learning.entries().filter(b=>!(b.port===port.id&&b.channel===0&&Object.hasOwn(factoryCC,b.cc)));for(const [cc,target]of Object.entries(factoryCC))bindings.push({port:port.id,channel:0,cc:Number(cc),target});try{learning.restore({schema:"spectral.midi.v1",bindings});takeover.reset();showLearning();$("learn-status").textContent="MK-425C profile assigned to selected input, channel 1";}catch(e){$("learn-status").textContent=e.message;}});
 function pairChanged(message){lastMotion=null;update();$("measurement").textContent=message;}
 $("bell-prepare").addEventListener("click",()=>{pair=E.bell($("bell-state").value);pairChanged("Bell state prepared");});

@@ -15,7 +15,7 @@ function blend(v,instant=false){
   if(v.d){if(v.d.type!==p.waveD)v.d.type=p.waveD;smooth(v.gd.gain,weights[3],instant);smooth(v.d.detune,p.detuneD+50*d*p.entanglement+v.bend,instant);}
   smooth(v.a.detune,v.bend,instant);smooth(v.b.detune,p.detune+25*d*p.y+v.bend,instant);
   smooth(v.mod.frequency,Math.min(v.base*Math.pow(2,v.bend/1200)*p.fmRatio,ctx.sampleRate*.45),instant);
-  smooth(v.fm.gain,Math.min(v.base*Math.pow(2,v.bend/1200)*p.fmIndex,ctx.sampleRate*.2),instant);
+  smooth(v.fm.gain,Math.min(v.base*p.fmIndex,ctx.sampleRate*.2),instant);
 }
 function configure(next,instant=false){if(next.dimension!==undefined&&next.dimension!==p.dimension)panic();p={...p,...next};if(!ctx)return;const d=p.quantum?p.depth:0;
   smooth(filter.frequency,clamp(p.cutoff*Math.pow(2,d*p.x),40,Math.min(16000,ctx.sampleRate*.45)),instant);
