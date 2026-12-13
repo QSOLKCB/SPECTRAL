@@ -19,7 +19,7 @@ function score(p){
   requireThat(e&&lanes.includes(e.lane)&&int(e.tick,0,p.ticks-1)&&int(e.duration,1,p.ticks-e.tick)&&int(e.note,0,127)&&int(e.velocity,1,127)&&int(e.outcome,0,e.lane==="A"?1:e.lane==="B"?2:3)&&typeof e.accent==="boolean","Invalid event "+i);
   const k=lanes.indexOf(e.lane);
   requireThat(e.tick>last||e.tick===last&&(k>l||k===l&&e.note>n),"Noncanonical event order "+i);
-  requireThat(e.lane==="C"?["kick","hat","snare","tom"][e.outcome]===e.drum&&!(!Object.hasOwn(drumNotes,e.drum)||drumNotes[e.drum]!==e.note):!Object.hasOwn(e,"drum"),"Invalid drum identity");
+  requireThat(e.lane==="C"?["kick","hat","snare","tom"][e.outcome]===e.drum&&Object.hasOwn(drumNotes,e.drum)&&drumNotes[e.drum]===e.note:!Object.hasOwn(e,"drum"),"Invalid drum identity");
   last=e.tick;l=k;n=e.note;return {id:i,lane:e.lane,tick:e.tick,duration:e.duration,note:e.note,velocity:e.velocity,drum:e.drum??null};
  });
  return {schema:"spectral.research.score.v1",ppqn:p.ppqn,bpm:p.config.bpm,ticks:p.ticks,events:validate(events)};

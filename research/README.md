@@ -11,7 +11,7 @@ one private directory. Do not commit recordings, prospective materials or
 generated bundles.
 
 ```bash
-bun test research/invariant.test.js research/artifacts.test.js
+bun test research/
 bun research/lab.js inspect "$HOME/spectral-exports"
 bun research/lab.js bundle "$HOME/spectral-exports" "$HOME/spectral-research-bundle"
 bun research/lab.js verify "$HOME/spectral-research-bundle"
@@ -20,8 +20,10 @@ bun research/lab.js verify "$HOME/spectral-research-bundle"
 The bundle command requires a nonexistent destination and copies the exact
 six input bytes into it, with a SHA-256 manifest. Verification recomputes
 the hashes, symbolic controls, MIDI correspondence and PCM residuals.
-Inspect returns failures, including clipping and differences larger than one
-PCM unit; failed bundles are not published. This is a local integrity
+Inspect returns failures, including full-scale sample positions (possible
+clipping, not proof of clipping) and differences larger than one PCM unit;
+failed bundles are not created. PASS refers to artifact consistency and
+applicable controls, not an informative motif; eligibility is reported separately. This is a local integrity
 receipt, not a signed custody record or a PROVENANCE-native package.
 The JSON encoding is version-specific pretty JSON plus LF, **not RFC 8785**.
 File names are fixed to the native export names. The MIDI/WAV parsers

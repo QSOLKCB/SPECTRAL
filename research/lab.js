@@ -16,9 +16,9 @@ function inspect(dir){
  const inputs=Object.fromEntries(names.map((n,i)=>[n,read(join(dir,n),i===0?2097152:i===1?1048576:9000000)]));
  const plan=JSON.parse(inputs[names[0]].toString("utf8")),s=R.score(plan),signature=R.signature(s.events),controls=R.controls(s.events);
  const midi=A.compareMidi(plan,inputs[names[1]]),audio=A.reconstruct(...names.slice(2).map(n=>inputs[n]));
- const expectedFrames=Math.ceil((s.ticks*60/s.bpm/s.ppqn+.5)*22050);
+ const expectedFrames=Math.ceil((s.ticks*(60/s.bpm/s.ppqn)+.5)*22050);
  audio.expectedFrames=expectedFrames;audio.pass=audio.pass&&audio.frames===expectedFrames;
- const manifest={schema:"spectral.research.bundle.v1",classification:"DEVELOPMENT_ONLY",files:names.map(n=>({name:n,bytes:inputs[n].length,sha256:hash(inputs[n])})),scoreSha256:hash(encode(s)),signatureSha256:hash(encode(signature)),observations:{events:s.events.length,controls,midi,audio},pass:controls.every(c=>c.disposition!=="FAIL")&&midi.pass&&audio.pass,limits:["Fixed symbolic correspondence; not acoustic retrieval","No seeded renderer replay or author authenticity asserted","No prospective or model evaluation performed"]};
+ const manifest={schema:"spectral.research.bundle.v1",classification:"DEVELOPMENT_ONLY",files:names.map(n=>({name:n,bytes:inputs[n].length,sha256:hash(inputs[n])})),scoreSha256:hash(encode(s)),signatureSha256:hash(encode(signature)),observations:{events:s.events.length,pairedTimeEligible:signature.onset!==null,pairedPitchEligible:signature.pitch!==null,controls,midi,audio},pass:controls.every(c=>c.disposition!=="FAIL")&&midi.pass&&audio.pass,limits:["Fixed symbolic correspondence; not acoustic retrieval","No seeded renderer replay or author authenticity asserted","No prospective or model evaluation performed"]};
  return {inputs,manifest};
 }
 function verify(dir){
