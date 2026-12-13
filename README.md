@@ -2,7 +2,7 @@
 
 **The Quantum Workstation — v3.0.0 release candidate.** Browser-native quantum-state synthesis, generative composition, deterministic sonification, creative audible geometry, spectral analysis and reproducible source-stem generation.
 
-[Open the workstation](https://qsolkcb.github.io/SPECTRAL/) · [Getting started](GETTING_STARTED.md) · [Research laboratory](research/README.md) · [Release qualification](RELEASE-v3.0.0.md)
+[Open the workstation](https://qsolkcb.github.io/SPECTRAL/) · [Glitch Lab](glitch.html) · [Getting started](GETTING_STARTED.md) · [Research laboratory](research/README.md) · [Release qualification](RELEASE-v3.0.0.md)
 
 [![Workstation checks](https://github.com/QSOLKCB/SPECTRAL/actions/workflows/workstation.yml/badge.svg)](https://github.com/QSOLKCB/SPECTRAL/actions/workflows/workstation.yml)
 
@@ -245,3 +245,7 @@ SPECTRAL is licensed under the [MIT License](LICENSE). It may be used, copied, m
 ## Status
 
 SPECTRAL is active experimental research software. Interfaces, engines, schemas, presets, and research claims may evolve. For archival work, use the cited Zenodo records and retain the exact versions and provenance artifacts associated with each render.
+
+## SYNTH-010 — The Glitch Lab
+
+A separate [glitch.html](glitch.html) instrument inspired by MOS SID $D418 volume-register digi playback. Three voices, shared four-bit mixer register, simplified 6581/8580 offset comparison, manual register steps, synthetic or local PCM16 sample writer, MIDI, patch files and a 30-second WAV recorder. No imported emulator code, ROMs or samples; not chip-accurate. Main workstation runtime remains unchanged. See [GLITCH.md](GLITCH.md).

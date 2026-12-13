@@ -75,3 +75,7 @@ All historical application links remain on the header. Their individual
 README files describe separate scientific and deterministic contracts.
 The root live instrument simulates quantum states classically; no quantum
 hardware, physical randomness or cross-browser bit-identical audio is claimed.
+
+## 6. Glitch Lab (standalone)
+
+Open `glitch.html` directly (or `xdg-open glitch.html`). Try D418 Digi and the 8580 Comparison, then Broken Register. See [GLITCH.md](GLITCH.md). It does not load the quantum workstation engines or change their sessions. Stop playback before switching pages.
