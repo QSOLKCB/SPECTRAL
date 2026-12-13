@@ -5,7 +5,7 @@ globalThis.SpectralIndustrial = (function industrial(){
  const sources=Object.freeze(["off","lfo","x","y","z","entropy"]),targets=Object.freeze(["cutoff","pan","drive","fmIndex"]);
  function matrix(p,routes,lfo){
   const out={cutoff:p.cutoff,panOffset:0,drive:p.drive,fmIndex:p.fmIndex};
-  const values={off:0,lfo,x:p.quantum?p.x:0,y:p.quantum?p.y:0,z:p.quantum?p.z:0,entropy:p.quantum&&p.dimension===4?p.entanglement:0,...I.defaults,panOffset:0};
+  const values={off:0,lfo,x:p.quantum?p.x:0,y:p.quantum?p.y:0,z:p.quantum?p.z:0,entropy:p.quantum&&p.dimension===4?p.entanglement:0};
   for(const r of routes){if(!sources.includes(r.source)||!targets.includes(r.target)||!Number.isFinite(r.amount)||Math.abs(r.amount)>1)throw Error("Invalid route");const v=(values[r.source]||0)*r.amount;if(r.target==="cutoff")out.cutoff*=2**(2*v);else if(r.target==="pan")out.panOffset+=v;else if(r.target==="drive")out.drive+=v;else out.fmIndex+=3*v;}
   out.cutoff=clamp(out.cutoff,40,16000);out.panOffset=clamp(out.panOffset,-1,1);out.drive=clamp(out.drive,0,1);out.fmIndex=clamp(out.fmIndex,0,3);return out;
  }
@@ -28,7 +28,7 @@ globalThis.SpectralAudio = (function audio(){
 "use strict";
 const voices=new Map(),tails=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,capture=null;
 const I=globalThis.SpectralIndustrial;
-let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0};
+let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0,...I.defaults,panOffset:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(param,v,instant=false){const t=ctx.currentTime;param.cancelScheduledValues(t);if(instant)param.setValueAtTime(v,t);else param.setTargetAtTime(v,t,.02);}
 function blend(v,instant=false){

@@ -108,7 +108,7 @@ function motionFixture(source){
   const hadamard=element();hadamard.dataset.gate="H";
   const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
-  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralAudio:{
+  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralIndustrial:globalThis.SpectralIndustrial,SpectralAudio:{
     configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(){},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
