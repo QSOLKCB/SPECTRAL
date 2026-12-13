@@ -15,7 +15,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-002 instrument. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-003 instrument with independent qubit and qutrit modes. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -39,7 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-002 — The Living Oscillator)
+index.html                     Quantum Instrument (SYNTH-003 — The Third State)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -83,6 +83,18 @@ Open `index.html` in a modern browser or the GitHub Pages root. Enable audio, pl
 - **Boundary:** all synthesis is local and live. No physical quantum hardware, quantum advantage, cross-runtime PCM identity or recording/export is claimed. Factory patches are not recorded performance receipts.
 
 Run `bun test tests/synth.test.js` for pure quantum/MIDI and mocked audio lifecycle checks. No application dependency or build step is required. Browser and physical MIDI qualification remain separate from these tests.
+
+## SYNTH-003 — The Third State
+
+The root instrument retains SYNTH-002's qubit engine and adds an independent three-complex-amplitude pure qutrit state. Choose Qutrit in the state engine selector or load Qutrit Acid, Gell-Mann Prism or Ternary Machine. Switching dimensions silences notes, stops motion and preserves the independent state of each engine; loading a preset resets the selected state.
+
+- **SU(3):** eight conventional Gell-Mann generators with exact elementary rotations U = exp(−i θ λ/2). Continuous evolution uses the **one selected generator**, at θ = 2π rate Δt, rather than falsely presenting a sequence of noncommuting operations as a combined Hamiltonian. X₃ cyclic shift, Z₃ phase, F₃ discrete Fourier transform and its inverse are available as unitary gates.
+- **Measurement:** computational or Fourier basis, seeded Born-rule sampling and collapse into the corresponding eigenstate. The triangle shows computational populations, not a complete generalized Bloch sphere; complex amplitudes and all eight expectation values are displayed separately.
+- **Sound:** three oscillator gains are (1−d+dP₀, dP₁, dP₂), where d is quantum depth; disabling quantum modulation restores oscillator A. λ1 and λ2 expectations control cutoff and stereo/B detune, λ5 controls C detune. The same global-phase-invariant observables drive audio. The third oscillator exists only in qutrit mode; voice limit remains twelve including tails. Existing qubit mapping is unchanged.
+- **MIDI learn:** enable MIDI, choose a parameter, click Learn Next CC, move a knob. Bindings are scoped to input ID, MIDI channel and controller; a learned controller overrides default CC1/7/74 for that source. CC64/120/123 remain reserved. Mappings are session-only, can be cleared, and survive a MIDI disable/re-enable in the same page.
+- **Boundary:** classical pure-state simulation, not quantum hardware, mixed-state dynamics, audio-rate evolution or deterministic audio export. No new runtime dependency.
+
+Run `vnu index.html`, `vnu --css style.css`, and `bun test tests/synth.test.js`. VNU local-file CSP informational diagnostics should be distinguished from browser failures. Real audio and hardware MIDI qualification are separate from pure and mocked tests.
 
 ## Reproducibility
 
