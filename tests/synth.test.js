@@ -17,7 +17,7 @@ test("MIDI channels, velocity, note-off and controllers",()=>{
 function mockAudio(){
   const oscillators=[];
   const param=()=>({value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v;},setTargetAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;}});
-  const node=()=>({connect(n){return n;},disconnect(){this.disconnected=true;},gain:param(),frequency:param(),Q:param(),pan:param(),detune:param(),threshold:param(),ratio:param()});
+  const node=()=>({connect(n){(this.connections??=[]).push(n);return n;},disconnect(){this.disconnected=true;},gain:param(),frequency:param(),Q:param(),pan:param(),detune:param(),threshold:param(),ratio:param()});
   class Context{
     constructor(){this.currentTime=0;this.sampleRate=48000;this.state="running";this.destination=node();}
     createGain(){return node();}createBiquadFilter(){return node();}createStereoPanner(){return node();}
@@ -45,6 +45,11 @@ test("voice and FM lifecycle, tails, channel silence and panic",async()=>{
     const before=oscillators.length;
     expect(A.noteOn("q3",60)).toBe(true);expect(oscillators.length-before).toBe(4);
     expect(oscillators.at(-1).type).toBe("triangle");expect(oscillators.at(-1).started).toBe(true);
+    const gainWeights=()=>[before,before+1,before+3].map(i=>oscillators[i].connections[0].gain.value);
+    expect(gainWeights()).toEqual([0,0,1]);
+    A.configure({populations:[.25,.25,.5],depth:.5});expect(gainWeights()).toEqual([.625,.125,.25]);
+    A.configure({quantum:false});expect(gainWeights()).toEqual([1,0,0]);
+    A.configure({quantum:true,depth:1,populations:[0,1,0]});expect(gainWeights()).toEqual([0,1,0]);
     A.noteOff("q3");expect(oscillators.slice(before).every(x=>x.stopped)).toBe(true);
     A.configure({dimension:2});expect(oscillators.slice(before).every(x=>x.disconnected)).toBe(true);
     expect(A.count()).toBe(0);
@@ -62,4 +67,12 @@ test("MIDI learn isolates ports and channels and protects reserved CCs",()=>{
   l.arm("depth");expect(l.route("evolution",0,120)).toBeNull();expect(l.route("evolution",0,123)).toBeNull();
   expect(l.route("evolution",0,21)).toEqual({target:"depth",learned:true});
   expect(l.entries().length).toBe(1);l.clear();expect(l.route("evolution",0,21)).toBeNull();
+});
+
+test("qutrit population-moving factory generators",()=>{
+  const s=T.gate(T.basis(),"F"),p=T.probabilities(s);
+  for(const k of [5,7]){
+    const moved=T.probabilities(T.evolve(s,k,.5,.25));
+    expect(moved.some((v,i)=>Math.abs(v-p[i])>.05)).toBe(true);
+  }
 });
