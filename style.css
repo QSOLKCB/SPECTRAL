@@ -43,3 +43,6 @@ button:disabled{opacity:.5;cursor:default}
 
 /* SYNTH-006 */
 #genSeed{max-width:12em}.route h3{margin:0 0 4px}.route .mono{overflow-wrap:anywhere}
+
+/* SYNTH-007 */
+#compRoot{max-width:7em}#composer-load{max-width:100%}#composer-plan{overflow-wrap:anywhere;line-height:1.6}
