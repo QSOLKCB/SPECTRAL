@@ -92,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[], silenced=[], previews=[];let panics=0;
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[], silenced=[], previews=[];let panics=0,previewPlaying=false,previewStops=0;
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -110,12 +110,12 @@ function motionFixture(source){
   const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralIndustrial:globalThis.SpectralIndustrial,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},silencePrefix(prefix){silenced.push(prefix);},bendPrefix(...args){bent.push(args);},playComposition(pcm){previews.push(pcm);},stopComposition(){},compositionPlaying:()=>false,count:()=>0,analyser:()=>null
+    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},silencePrefix(prefix){silenced.push(prefix);},bendPrefix(...args){bent.push(args);},playComposition(pcm){previews.push(pcm);previewPlaying=true;},stopComposition(){previewPlaying=false;previewStops++;},compositionPlaying:()=>previewPlaying,count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame","Blob","URL","setTimeout",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts){this.parts=parts;this.type=opts.type;}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
-  return {get,document,port,configured,played,bent,released,downloads,hits,silenced,previews,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,released,downloads,hits,silenced,previews,previewStops:()=>previewStops,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
@@ -329,6 +329,16 @@ test("industrial rack, four oscillator voice, noise and bounded PCM tap",async()
   proc.onaudioprocess({inputBuffer:input});expect(a.recordStatus()).toEqual({active:false,seconds:1});expect(proc.onaudioprocess).toBeNull();
   const w=new DataView(a.recordStop());expect(w.getUint32(40,true)).toBe(32000);expect(w.getInt16(44,true)).toBe(16384);expect(w.getInt16(46,true)).toBe(-16384);expect(a.recordStatus()).toBeNull();
   expect(connections.some(([from,to])=>to===proc&&from.detached===proc)).toBe(true);
+  const pcm={rate:22050,frames:3,left:new Float32Array([.1,2,NaN]),right:new Float32Array([-.1,-2,0])};
+  a.playComposition(pcm);const preview=sources.at(-1);expect(a.compositionPlaying()).toBe(true);
+  expect(preview.started).toBe(true);expect(preview.buffer.getChannelData(0)[1]).toBe(1);expect(preview.buffer.getChannelData(1)[1]).toBe(-1);
+  expect(preview.buffer.getChannelData(0)[2]).toBe(0);
+  const output=connections.find(([from])=>from===preview)[1];
+  const live=connections.filter(([,to])=>to===output).find(([from])=>from.kind==="gain")[0];
+  expect(live.gain.value).toBe(0);
+  a.noteOn("interrupt",62);expect(a.compositionPlaying()).toBe(false);expect(preview.stopped&&preview.disconnected).toBe(true);expect(live.gain.value).toBe(1);
+  a.playComposition(pcm);expect(a.count()).toBe(0);const second=sources.at(-1);second.onended();expect(a.compositionPlaying()).toBe(false);expect(second.disconnected).toBe(true);
+  a.playComposition(pcm);const third=sources.at(-1);a.panic();expect(a.compositionPlaying()).toBe(false);expect(third.stopped&&third.disconnected).toBe(true);
 });
 function patchForm(h,html){
   const attrs=(str,name)=>str.match(new RegExp("(?:^|\\s)"+name+'="([^"]*)"'))?.[1];
@@ -409,4 +419,76 @@ test("generative lane measurement collapse, density and rate controls preserve l
   const x=G.create(11),y=G.create(11);let diverged=false;
   for(let i=0;i<100;i++){const a=x.step("A",.2,62,1,{...config,rateA:0}),b=y.step("A",.2,62,1,{...config,rateA:.7});diverged||=a.outcome!==b.outcome;}
   expect(diverged).toBe(true);
+});
+
+const C=globalThis.SpectralComposer;
+const compConfig=(overrides={})=>({settings:{...C.defaults,bars:4,...overrides},generator:{...G.defaults,density:1},bpm:240,gate:.6});
+test("composition exact replay, chord progression, motif recall and bounds",()=>{
+  const cfg=compConfig({bars:16,variation:0,accent:1}),a=C.build(cfg),b=C.build(cfg);
+  expect(a).toEqual(b);expect(C.replay(JSON.parse(JSON.stringify(a)))).toEqual(a);
+  expect(a.ppqn).toBe(840);expect(a.ticks).toBe(16*4*840);
+  expect(a.arrangement.map(x=>x.section)).toEqual(["intro","intro","intro","intro","verse","verse","verse","verse","chorus","chorus","chorus","chorus","breakdown","breakdown","breakdown","breakdown"]);
+  expect(a.arrangement.slice(0,4).map(x=>x.degree)).toEqual([1,6,3,7]);
+  expect(a.motif.length).toBe(16);
+  expect(a.events.every(e=>Number.isInteger(e.tick)&&Number.isInteger(e.duration)&&e.tick>=0&&e.tick+e.duration<=a.ticks&&e.note>=0&&e.note<=127&&e.velocity>=1&&e.velocity<=127)).toBe(true);
+  expect(a.events.some(e=>e.lane==="B"&&e.tick===8*4*840&&a.events.filter(x=>x.lane==="B"&&x.tick===e.tick).length>=3)).toBe(true);
+  const changed=C.build({...cfg,generator:{...cfg.generator,seed:421}});expect(JSON.stringify(changed.events)!==JSON.stringify(a.events)).toBe(true);
+  const varied=C.build({...cfg,settings:{...cfg.settings,variation:1}});expect(JSON.stringify(varied.events)!==JSON.stringify(a.events)).toBe(true);
+  const reordered=Object.fromEntries(Object.entries(a).reverse());expect(C.replay(reordered)).toEqual(a);
+  const tampered=JSON.parse(JSON.stringify(a));tampered.events[0].note^=1;let refused=false;try{C.replay(tampered);}catch{refused=true;}expect(refused).toBe(true);
+  const extremes=C.build({...cfg,settings:{...cfg.settings,root:127},generator:{...cfg.generator,divA:8,divB:8,divC:8}});
+  expect(extremes.events.length>1000).toBe(true);expect(extremes.events.every(e=>e.note>=0&&e.note<=127)).toBe(true);
+});
+function decodeSMF(bytes){
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),str=(i,n)=>String.fromCharCode(...bytes.slice(i,i+n)),tracks=[];
+  if(str(0,4)!=="MThd"||v.getUint32(4)!==6||v.getUint16(8)!==1)throw Error("Bad MIDI header");
+  const count=v.getUint16(10),ppqn=v.getUint16(12);let pos=14;
+  const vlq=()=>{let n=0;for(let i=0;i<4;i++){const x=bytes[pos++];n=(n<<7)|(x&127);if(!(x&128))return n;}throw Error("VLQ overflow");};
+  for(let tr=0;tr<count;tr++){
+    if(str(pos,4)!=="MTrk")throw Error("Bad track header");const end=pos+8+v.getUint32(pos+4);pos+=8;let tick=0,closed=false;const events=[];
+    while(pos<end){tick+=vlq();const s=bytes[pos++];if(s===255){const kind=bytes[pos++],len=vlq(),data=Array.from(bytes.slice(pos,pos+len));pos+=len;events.push({tick,s,kind,data});if(kind===47){closed=true;break;}}
+      else{if(s<128||s>=240)throw Error("Unexpected status");const n=(s&240)===192?1:2,data=Array.from(bytes.slice(pos,pos+n));pos+=n;events.push({tick,s,data});}}
+    if(pos!==end||!closed)throw Error("Track length mismatch");tracks.push(events);
+  }
+  if(pos!==bytes.length)throw Error("Trailing MIDI bytes");return {ppqn,tracks};
+}
+test("SMF format 1 round-trips exact note-on/off ticks and percussion channel",()=>{
+  const p=C.build(compConfig()),m=decodeSMF(C.midi(p));expect(m.ppqn).toBe(840);expect(m.tracks.length).toBe(4);
+  const tempo=m.tracks[0].find(x=>x.kind===81);expect(tempo.data.reduce((n,x)=>n*256+x,0)).toBe(250000);
+  for(const [i,l]of ["A","B","C"].entries()){
+    const track=m.tracks[i+1],ch=i===2?9:i,expected=p.events.filter(e=>e.lane===l);
+    expect(track.filter(e=>e.s===(0x90|ch)).map(e=>[e.tick,...e.data])).toEqual(expected.map(e=>[e.tick,e.note,e.velocity]));
+    const ons=new Map(),offs=[];for(const e of track){if(e.s===(0x90|ch)){if(ons.has(e.data[0]))throw Error("Overlapping MIDI note");ons.set(e.data[0],e.tick);}if(e.s===(0x80|ch)){offs.push([ons.get(e.data[0]),e.tick,e.data[0]]);ons.delete(e.data[0]);}}
+    expect(ons.size).toBe(0);expect(offs).toEqual(expected.map(e=>[e.tick,e.tick+e.duration,e.note]));expect(track.at(-1).tick).toBe(p.ticks);
+  }
+});
+test("aligned stereo stems sum to mix and respect mute, solo, pan and envelopes",()=>{
+  const p=C.build(compConfig()),a=C.render(p,"A"),b=C.render(p,"B"),c=C.render(p,"C"),m=C.render(p);
+  expect([a.frames,b.frames,c.frames,m.frames]).toEqual(Array(4).fill(m.frames));expect(m.rate).toBe(22050);
+  let error=0,finite=true;for(let i=0;i<m.frames;i++){error=Math.max(error,Math.abs(m.left[i]-a.left[i]-b.left[i]-c.left[i]),Math.abs(m.right[i]-a.right[i]-b.right[i]-c.right[i]));finite&&=Number.isFinite(m.left[i])&&Number.isFinite(m.right[i]);}
+  expect(error<1e-6).toBe(true);expect(finite).toBe(true);expect(a.left.some(x=>x!==0)).toBe(true);expect(b.right.some(x=>x!==0)).toBe(true);expect(c.left.some(x=>x!==0)).toBe(true);
+  const solo={...C.defaults.mix,A:{...C.defaults.mix.A,solo:true,pan:-1,attack:.2},B:{...C.defaults.mix.B,mute:false}};
+  const s=C.build(compConfig({mix:solo})),r=C.render(s),silence=C.render(s,"B");expect(r.right.every(x=>x===0)).toBe(true);expect(silence.left.every(x=>x===0)).toBe(true);expect(r.left.some(x=>x!==0)).toBe(true);
+  const mm=decodeSMF(C.midi(s));expect(mm.tracks[2].some(e=>(e.s&240)===144)).toBe(false);expect(mm.tracks[3].some(e=>(e.s&240)===144)).toBe(false);
+  const w=new DataView(C.wav(p,"A"));expect(w.getUint32(24,true)).toBe(22050);expect(w.getUint32(40,true)).toBe(a.frames*4);expect(w.getUint16(22,true)).toBe(2);expect(w.getUint16(34,true)).toBe(16);
+});
+test("composer UI freezes and exports plan, rejects tampering, and stops preview on live note",async()=>{
+  const h=motionFixture(appSource);patchForm(h,htmlSource);
+  h.get("compBars").value="4";h.get("arpBpm").value="240";await h.get("composer-build").emit("click");await h.get("composer-save").emit("click");
+  const plan=JSON.parse(h.downloads.at(-1).parts[0]);expect(plan.config.settings.root).toBe(62);expect(plan.config.settings.bars).toBe(4);
+  await h.get("composer-midi").emit("click");expect(decodeSMF(h.downloads.at(-1).parts[0]).tracks.length).toBe(4);
+  await h.get("composer-wav-B").emit("click");expect(new DataView(h.downloads.at(-1).parts[0]).getUint32(24,true)).toBe(22050);
+  await h.get("composer-preview").emit("click");expect(h.previews.length).toBe(1);
+  await h.get("midi-enable").emit("click");h.port.onmidimessage({data:new Uint8Array([144,62,127])});await Promise.resolve();await Promise.resolve();
+  expect(h.previewStops()).toBe(1);expect(h.played.at(-1)[1]).toBe(62);
+  h.get("compRoot").value="64";await h.get("compRoot").emit("input");const count=h.downloads.length;await h.get("composer-save").emit("click");expect(h.downloads.length).toBe(count);
+  const input=h.get("composer-load");input.files=[{size:1000,text:async()=>JSON.stringify(plan)}];await input.emit("change");expect(h.get("compRoot").value).toBe("62");
+  const broken=JSON.parse(JSON.stringify(plan));broken.events[0].velocity=0;input.files=[{size:1000,text:async()=>JSON.stringify(broken)}];await input.emit("change");
+  expect(h.get("composer-status").textContent).toBe("Composition differs from seeded replay");await h.get("composer-save").emit("click");expect(JSON.parse(h.downloads.at(-1).parts[0])).toEqual(plan);
+});
+test("composer settings persist in patch and legacy patch restores defaults",async()=>{
+  const h=motionFixture(appSource);patchForm(h,htmlSource);h.get("compRoot").value="67";h.get("compAVolume").value="0.3";h.get("compBSolo").checked=true;
+  await h.get("patch-save").emit("click");const p=JSON.parse(h.downloads.at(-1).parts[0]);expect(p.composer.root).toBe(67);expect(p.composer.mix.A.volume).toBe(.3);expect(p.composer.mix.B.solo).toBe(true);
+  const input=h.get("patch-load");h.get("compRoot").value="60";input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("compRoot").value).toBe("67");
+  delete p.composer;input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("compRoot").value).toBe("62");expect(h.get("compBSolo").checked).toBe(false);
 });

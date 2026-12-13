@@ -26,7 +26,7 @@ globalThis.SpectralIndustrial = (function industrial(){
 })();
 globalThis.SpectralAudio = (function audio(){
 "use strict";
-const voices=new Map(),tails=new Set(),drums=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null,compositionSource=null;
+const voices=new Map(),tails=new Set(),drums=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,liveGate,capture=null,compositionSource=null;
 const I=globalThis.SpectralIndustrial;
 let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0,...I.defaults,panOffset:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -73,7 +73,7 @@ function start(){if(!ctx){const C=globalThis.AudioContext||globalThis.webkitAudi
   const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++)curve[i]=Math.tanh(5*(2*i/(curve.length-1)-1))/Math.tanh(5);
   shaper.curve=curve;shaper.oversample="2x";
   bus.connect(dry).connect(filter);bus.connect(shaper).connect(wet).connect(filter);
-  filter.connect(pan);buildRack(pan,comp);outputGate=ctx.createGain();outputGate.gain.value=1;comp.connect(master).connect(outputGate).connect(scope).connect(ctx.destination);configure({},true);}if(ctx.state==="running")return Promise.resolve();if(!pending)pending=ctx.resume().finally(()=>{pending=null;});return pending;}
+  filter.connect(pan);buildRack(pan,comp);outputGate=ctx.createGain();liveGate=ctx.createGain();outputGate.gain.value=liveGate.gain.value=1;comp.connect(master).connect(liveGate).connect(outputGate).connect(scope).connect(ctx.destination);configure({},true);}if(ctx.state==="running")return Promise.resolve();if(!pending)pending=ctx.resume().finally(()=>{pending=null;});return pending;}
 function dispose(v){if(v.done)return;v.done=true;tails.delete(v);if(voices.get(v.id)===v)voices.delete(v.id);for(const n of[v.a,v.b,v.mod,v.fm,v.ga,v.gb,v.env,v.c,v.gc,v.d,v.gd,v.noise,v.noiseGain,v.ringDry,v.ringWet,v.ringDepth])if(n)n.disconnect();}
 function kill(v){if(v.done)return;try{v.a.stop();}catch{}try{v.b.stop();}catch{}try{v.mod.stop();}catch{}if(v.c){try{v.c.stop();}catch{}}if(v.d){try{v.d.stop();}catch{}}if(v.noise){try{v.noise.stop();}catch{}}dispose(v);}
 function disposeDrum(v){if(v.done)return;v.done=true;drums.delete(v);for(const n of v.nodes)n.disconnect();}
@@ -91,7 +91,7 @@ function hit(id,kind,velocity=1){
   if(noise){source.buffer=noiseBuffer;const f=ctx.createBiquadFilter();f.type=kind==="hat"?"highpass":"bandpass";f.frequency.value=Math.min(kind==="hat"?6500:1800,ctx.sampleRate*.45);f.Q.value=.8;source.connect(f).connect(env);nodes.push(f);}
   else{source.type=kind==="kick"||kind==="tom"?"sine":"triangle";const hi={kick:130,hat:4400,snare:220,tom:230}[kind],lo={kick:42,hat:2300,snare:100,tom:85}[kind];source.frequency.setValueAtTime(Math.min(hi,ctx.sampleRate*.45),t);source.frequency.linearRampToValueAtTime(Math.min(lo,ctx.sampleRate*.45),t+duration*.7);source.connect(env);}
   env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(gain,t+.003);env.gain.linearRampToValueAtTime(0,t+duration);env.connect(bus);
-  const v={id,source,nodes};drums.add(v);source.onended=()=>disposeDrum(v);smooth(outputGate.gain,1,true);source.start(t);source.stop(t+duration+.01);return true;
+  const v={id,source,nodes};drums.add(v);source.onended=()=>disposeDrum(v);stopComposition();smooth(liveGate.gain,1,true);smooth(outputGate.gain,1,true);source.start(t);source.stop(t+duration+.01);return true;
 }
 function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voices.has(id)||!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(bend))return false;if(!reserveVoice())return false;const a=ctx.createOscillator(),b=ctx.createOscillator(),mod=ctx.createOscillator(),fm=ctx.createGain(),ga=ctx.createGain(),gb=ctx.createGain(),env=ctx.createGain(),t=ctx.currentTime,attack=Math.max(.005,p.attack),decay=Math.max(.005,p.decay),peak=clamp(velocity,0,1),sustain=peak*p.sustain; const base=440*Math.pow(2,(note-69)/12);a.frequency.value=b.frequency.value=base;b.type=p.waveB;mod.type="sine";mod.connect(fm).connect(a.frequency);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(peak,t+attack);env.gain.linearRampToValueAtTime(sustain,t+attack+decay);a.connect(ga).connect(env);b.connect(gb).connect(env);const v={id,a,b,mod,fm,base,ga,gb,env,t,attack,decay,peak,sustain,bend:clamp(bend,-200,200)};
   if(rack){
@@ -101,7 +101,7 @@ function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voice
   }else env.connect(bus);
   if(p.dimension>=3){v.c=ctx.createOscillator();v.gc=ctx.createGain();v.c.frequency.value=base;v.c.type=p.waveC;v.c.connect(v.gc).connect(env);}
   if(p.dimension===4){v.d=ctx.createOscillator();v.gd=ctx.createGain();v.d.frequency.value=base;v.d.type=p.waveD;v.d.connect(v.gd).connect(env);}
-  voices.set(id,v);smooth(outputGate.gain,1,true);blend(v,true);a.onended=()=>dispose(v);a.start(t);b.start(t);mod.start(t);if(v.c)v.c.start(t);if(v.d)v.d.start(t);if(v.noise)v.noise.start(t);return true;}
+  voices.set(id,v);stopComposition();smooth(liveGate.gain,1,true);smooth(outputGate.gain,1,true);blend(v,true);a.onended=()=>dispose(v);a.start(t);b.start(t);mod.start(t);if(v.c)v.c.start(t);if(v.d)v.d.start(t);if(v.noise)v.noise.start(t);return true;}
 function noteOff(id){const v=voices.get(id);if(!v)return;voices.delete(id);tails.add(v);const t=ctx.currentTime,e=Math.max(0,t-v.t),end=t+Math.max(.01,p.release),level=e<v.attack?v.peak*e/v.attack:e<v.attack+v.decay?v.peak+(v.sustain-v.peak)*(e-v.attack)/v.decay:v.sustain;v.env.gain.cancelScheduledValues(t);v.env.gain.setValueAtTime(level,t);v.env.gain.linearRampToValueAtTime(0,end);v.a.stop(end+.01);v.b.stop(end+.01);v.mod.stop(end+.01);if(v.c)v.c.stop(end+.01);if(v.d)v.d.stop(end+.01);if(v.noise)v.noise.stop(end+.01);}
 function bendPrefix(prefix,cents){if(!Number.isFinite(cents))return;for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix)){v.bend=clamp(cents,-200,200);blend(v);}}
 function silencePrefix(prefix){for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix))kill(v);for(const v of [...drums])if(v.id.startsWith(prefix))killDrum(v);}
@@ -112,7 +112,7 @@ function stopComposition(){
 function playComposition(pcm){
   if(!ctx||ctx.state!=="running"||typeof ctx.createBufferSource!=="function")throw Error("Composition preview unavailable");
   if(!pcm||pcm.rate!==22050||!Number.isInteger(pcm.frames)||pcm.frames<1||pcm.frames>22050*97||!(pcm.left instanceof Float32Array)||!(pcm.right instanceof Float32Array)||pcm.left.length!==pcm.frames||pcm.right.length!==pcm.frames)throw Error("Invalid composition PCM");
-  stopComposition();const buffer=ctx.createBuffer(2,pcm.frames,pcm.rate);buffer.getChannelData(0).set(pcm.left);buffer.getChannelData(1).set(pcm.right);
+  panic();const buffer=ctx.createBuffer(2,pcm.frames,pcm.rate);for(const [ch,samples]of [pcm.left,pcm.right].entries()){const dst=buffer.getChannelData(ch);for(let i=0;i<dst.length;i++)dst[i]=Number.isFinite(samples[i])?clamp(samples[i],-1,1):0;}smooth(liveGate.gain,0,true);
   const source=ctx.createBufferSource();source.buffer=buffer;source.connect(outputGate);compositionSource=source;
   source.onended=()=>{if(compositionSource===source)compositionSource=null;source.disconnect();};smooth(outputGate.gain,1,true);source.start();
 }

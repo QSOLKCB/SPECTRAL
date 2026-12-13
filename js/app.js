@@ -80,7 +80,7 @@ globalThis.SpectralGenerative = (function generative(Q,T,E){
  }
  return Object.freeze({scales,defaults,validate,create,due});
 })(globalThis.SpectralQuantum,globalThis.SpectralQutrit,globalThis.SpectralPair);
-globalThis.SpectralComposer = (function composer(Q,G,I){
+globalThis.SpectralComposer = (function composer(Q,G){
  "use strict";
  const PPQN=840,rate=22050,lanes=["A","B","C"],waves=["sine","triangle","sawtooth","square"],drums=["kick","hat","snare","tom"],drumNotes={kick:36,hat:42,snare:38,tom:45};
  const defaults=Object.freeze({root:62,bars:8,progression:"cycle",variation:.25,accent:.4,mix:Object.freeze({A:Object.freeze({wave:"triangle",attack:.01,decay:.12,sustain:.65,release:.08,volume:.7,pan:-.2,mute:false,solo:false}),B:Object.freeze({wave:"sine",attack:.025,decay:.2,sustain:.7,release:.2,volume:.65,pan:.25,mute:false,solo:false}),C:Object.freeze({wave:"sine",attack:.003,decay:.12,sustain:0,release:.03,volume:.65,pan:0,mute:false,solo:false})})});
@@ -125,7 +125,11 @@ globalThis.SpectralComposer = (function composer(Q,G,I){
  function replay(plan){
   if(!plan||plan.schema!=="spectral.composition.v1")throw Error("Invalid composition");
   const p=build(plan.config);
-  if(JSON.stringify(p)!==JSON.stringify(plan))throw Error("Composition differs from seeded replay");
+  function equal(a,b){
+   if(a===b)return true;if(a===null||b===null||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b))return false;
+   const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));
+  }
+  if(!equal(p,plan))throw Error("Composition differs from seeded replay");
   return p;
  }
  function vlq(n){if(!Number.isInteger(n)||n<0||n>0xfffffff)throw Error("Invalid MIDI delta");const b=[n&127];while((n>>>=7))b.unshift((n&127)|128);return b;}
@@ -180,7 +184,7 @@ globalThis.SpectralComposer = (function composer(Q,G,I){
   for(let i=0;i<frames;i++){d.setInt16(44+4*i,pcm(left[i]),true);d.setInt16(46+4*i,pcm(right[i]),true);}return b;
  }
  return Object.freeze({defaults,validateSettings,build,replay,midi,render,wav,audible,ppqn:PPQN,rate});
-})(globalThis.SpectralQuantum,globalThis.SpectralGenerative,globalThis.SpectralIndustrial);
+})(globalThis.SpectralQuantum,globalThis.SpectralGenerative);
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
@@ -422,9 +426,9 @@ function composerReadouts(){
   for(const id of ["compVariation","compAccent",...composerLanes.flatMap(l=>["attack","decay","sustain","release","volume","pan"].map(k=>compId(l,k)))])$(id+"-out").textContent=$(id).value;
 }
 function stopPreview(){
-  previewToken=null;
+  const wasActive=previewActive||previewToken!==null;previewToken=null;
   if(previewActive&&typeof A.stopComposition==="function")A.stopComposition();
-  previewActive=false;
+  previewActive=false;if(wasActive)$("composer-status").textContent="Preview stopped · plan retained";
 }
 function invalidateComposition(){stopPreview();composition=null;$("composer-plan").textContent="No frozen plan";$("composer-status").textContent="Settings changed · build a new plan";}
 function installComposition(plan){
