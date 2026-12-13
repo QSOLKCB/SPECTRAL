@@ -94,7 +94,8 @@ function motionFixture(source){
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
   get("generator").value="1";get("quantum-mode").checked=true;
-  const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:()=>[],addEventListener(){}};
+  const hadamard=element();hadamard.dataset.gate="H";
+  const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[],addEventListener(){}};
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralAudio:{
     configure(p){configured.push(p);},start:async()=>{},panic(){},count:()=>0,analyser:()=>null
@@ -102,23 +103,24 @@ function motionFixture(source){
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn));
-  return {get,document,port,configured,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,hadamard,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
   if(target==="qRate"){h.get("dimension").value="3";await h.get("dimension").emit("change");}
+  if(target==="rateZ")await h.hadamard.emit("click");
   if(midi){
     await h.get("midi-enable").emit("click");
     h.get("learn-target").value=target;await h.get("learn").emit("click");
   }
   h.get("motion").checked=true;await h.get("motion").emit("input");h.frame(0);
   for(let i=1;i<=50;i++){
-    if(midi)h.port.onmidimessage({data:new Uint8Array([176,21,95])});
-    else{h.get(target).value=String(-2+4*95/127);await h.get(target).emit("input");}
+    if(midi)h.port.onmidimessage({data:new Uint8Array([176,21,80])});
+    else{h.get(target).value=String(-2+4*80/127);await h.get(target).emit("input");}
     h.frame(i*20);
   }
   const rate=Number(h.get(target).value),actual=h.configured.at(-1);
-  const expected=target==="qRate"?T.modulation(T.evolve(T.basis(),1,rate,1)):Q.bloch(Q.evolve(Q.reset(),["rateX","rateY","rateZ"].map(id=>id===target?rate:0),1));
+  const expected=target==="qRate"?T.modulation(T.evolve(T.basis(),1,rate,1)):Q.bloch(Q.evolve(target==="rateZ"?Q.gate(Q.reset(),"H"):Q.reset(),["rateX","rateY","rateZ"].map(id=>id===target?rate:0),1));
   const error=Math.max(...["x","y","z"].map(k=>Math.abs(actual[k]-expected[k])),
     ...(target==="qRate"?actual.populations.map((v,i)=>Math.abs(v-expected.populations[i])):[]));
   return {error,actual,expected,readout:h.get(target+"-out").textContent,rate,h};
