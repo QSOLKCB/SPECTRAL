@@ -9,12 +9,13 @@
 
 SPECTRAL is an experimental research and development repository by **Trent Slade / QSOL-IMC**. It explores deterministic, replay-aware, and explicitly creative mappings between data, symbolic structures, mathematical symmetry, signal synthesis, time-frequency analysis, three-dimensional visualization, and audible perception.
 
-The repository combines six zero-install browser applications with Python research scripts, reproducible audio artifacts, visualization experiments, and provenance-oriented workflows. The browser applications run directly from their folders without a server, build system, package manager, cloud service, or network connection.
+The repository combines a root quantum instrument prototype, six existing zero-install browser applications with Python research scripts, reproducible audio artifacts, visualization experiments, and provenance-oriented workflows. The browser applications run directly from their folders without a server, build system, package manager, cloud service, or network connection.
 
 ## Project areas
 
 | Area | Description |
 |---|---|
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-001 prototype. Polyphonic Web Audio synthesis controlled by a simulated qubit; conventional baseline, gates, rotations, seeded measurements, and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -23,6 +24,7 @@ The repository combines six zero-install browser applications with Python resear
 | [rb-420](rb-420/) | Browser-native **RB-420 Acid Tracker Workstation 1.0**. An original dual-acid groovebox and algorithmic 808/909 rhythm workstation with a Pattern Master piano roll, deterministic and live 30-second PCM recording, an eight-channel Impulse-style tracker, seeded guitar/synth Sound Lab, WAV/recipe/project export, and no build or network requirements. |
 | [OMI-ISA](OMI-ISA/) | OMI/XOR/E8 sonification experiments, including XOR-ring and fractal-cosmovirus mappings. |
 | [PHOTOACOUSTIC](PHOTOACOUSTIC/) | Browser-native **SPECTRAL Photoacoustic Laboratory 2.0**. A deterministic light-to-sound model and music generator that maps synthetic or local WAV-derived light intensity through explicit optical, thermal, pressure, and resonator stages. |
+| [archive](archive/) | Historical root-level audio, images, presets and experimental scripts, retained with their original Git blob identities. |
 | [SONIFICATION](SONIFICATION/) | Scripts, datasets, audio, figures, and supporting material associated with the receipt-bound deterministic information-lattice sonification research cited below. |
 
 ## Quick start
@@ -37,6 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
+index.html                     Quantum Instrument (SYNTH-001 prototype)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -45,7 +48,7 @@ rb-420/index.html              RB-420 Acid Tracker Workstation 1.0
 PHOTOACOUSTIC/index.html       Photoacoustic Laboratory 2.0
 ```
 
-Each application has a browser-native known-answer or contract suite:
+The root instrument runs 19 quantum mathematical checks at startup. The six existing applications retain their browser-native known-answer or contract suites:
 
 ```text
 APP/tests/index.html
