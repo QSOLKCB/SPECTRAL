@@ -15,7 +15,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-001 prototype. Polyphonic Web Audio synthesis controlled by a simulated qubit; conventional baseline, gates, rotations, seeded measurements, and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-002 instrument. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -39,7 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-001 prototype)
+index.html                     Quantum Instrument (SYNTH-002 — The Living Oscillator)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -48,7 +48,7 @@ rb-420/index.html              RB-420 Acid Tracker Workstation 1.0
 PHOTOACOUSTIC/index.html       Photoacoustic Laboratory 2.0
 ```
 
-The root instrument runs 19 quantum mathematical checks at startup. The six existing applications retain their browser-native known-answer or contract suites:
+The root instrument runs quantum mathematical checks at startup. See [SYNTH-002](#synth-002--the-living-oscillator) for performance controls and verification. The six existing applications retain their browser-native known-answer or contract suites:
 
 ```text
 APP/tests/index.html
@@ -70,6 +70,19 @@ Example:
 ```bash
 python3 E8/e8_triality_fractal_sonifier.py
 ```
+
+## SYNTH-002 — The Living Oscillator
+
+Open `index.html` in a modern browser or the GitHub Pages root. Enable audio, play with the mouse/touch or QWERTY piano keys, and load one of six factory patches. The existing six laboratories retain their URLs and independent contracts.
+
+- **Quantum LFO:** signed X/Y/Z rates (turns/s) implement the combined Hamiltonian H/ℏ = π(rx X + ry Y + rz Z), with state evolution exp(−iH Δt/ℏ). For a constant rate vector this is one rotation around its normalized axis, not a sequence of three noncommuting gates. Control updates are approximately 30 Hz, elapsed time is capped at 100 ms per update, and hidden tabs pause. This is live control-rate simulation, not a deterministic render or audio-rate quantum computation.
+- **Quantum depth:** scales the Bloch-coordinate mapping (Z oscillator blend, X cutoff, Y detune and stereo pan). Disable quantum modulation to isolate conventional synthesis. The mapping is invariant under global phase, to floating-point tolerance.
+- **Sound design:** two waveforms, oscillator B detune, sine FM of oscillator A (ratio and deviation depth), and parallel dry/soft-clipped drive before the filter. ADSR settings are latched per note except release, which is read at note-off. Twelve voices including releasing tails are bounded; the master compressor is not a calibrated SPL limiter.
+- **MIDI:** click Enable MIDI to request access without SysEx. All connected inputs are admitted; note-on/off, velocity, CC64 sustain, CC1 quantum depth, CC7 master, CC74 cutoff, CC120 immediate channel silence and CC123 channel note release are supported. CC1/7/74 are global mappings. Disabling, disconnection, window blur, hidden tabs and Panic protect against stuck notes. MIDI availability depends on browser permission and a supported secure context. Mouse and QWERTY operation do not require MIDI. Pitch bend and other controllers are not implemented.
+- **Presets:** loading a factory patch clears held notes and resets the qubit; the default First Sound patch retains the original sound. The visible keyboard stays near the top of larger viewports. The Bloch sphere supports pointer dragging, with rotation buttons as an accessible alternative.
+- **Boundary:** all synthesis is local and live. No physical quantum hardware, quantum advantage, cross-runtime PCM identity or recording/export is claimed. Factory patches are not recorded performance receipts.
+
+Run `bun test tests/synth.test.js` for pure quantum/MIDI and mocked audio lifecycle checks. No application dependency or build step is required. Browser and physical MIDI qualification remain separate from these tests.
 
 ## Reproducibility
 
