@@ -92,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[];let panics=0;
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[];let panics=0;
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -104,17 +104,18 @@ function motionFixture(source){
     };
   }
   const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+  get("genSeed").value="420";get("genScale").value="minor";get("genDensity").value="0.8";get("genPercussion").checked=true;for(const [l,d,r]of [["A",3,.31],["B",4,.23],["C",2,.37]]){get("genDiv"+l).value=String(d);get("genRate"+l).value=String(r);}
   get("generator").value="1";get("pair-generator").value="XX";get("pair-side").value="A";get("pair-basis").value="Z";get("pair-measure-side").value="AB";get("bell-state").value="Phi+";get("quantum-mode").checked=true;
   const hadamard=element();hadamard.dataset.gate="H";
   const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralIndustrial:globalThis.SpectralIndustrial,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
+    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame","Blob","URL","setTimeout",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts){this.parts=parts;this.type=opts.type;}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
-  return {get,document,port,configured,played,bent,released,downloads,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,released,downloads,hits,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
@@ -319,7 +320,7 @@ test("industrial rack, four oscillator voice, noise and bounded PCM tap",async()
 function patchForm(h,html){
   const attrs=(str,name)=>str.match(new RegExp("(?:^|\\s)"+name+'="([^"]*)"'))?.[1];
   for(const match of html.matchAll(/<input\b([^>]+)>/g)){const s=match[1],id=attrs(s,"id");if(!id)continue;const e=h.get(id);for(const k of ["min","max","step","value"])if(attrs(s,k)!==undefined)e[k]=attrs(s,k);e.checked=/\bchecked\b/.test(s);}
-  for(const match of html.matchAll(/<select\b([^>]+)>([\s\S]*?)<\/select>/g)){const id=attrs(match[1],"id");if(!id)continue;const e=h.get(id);e.options=[...match[2].matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g)].map(m=>({value:attrs(m[1],"value")??m[2]}));e.value=e.options[0]?.value??"";}
+  for(const match of html.matchAll(/<select\b([^>]+)>([\s\S]*?)<\/select>/g)){const id=attrs(match[1],"id");if(!id)continue;const e=h.get(id);e.options=[...match[2].matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g)].map(m=>({value:attrs(m[1],"value")??m[2],selected:/\bselected\b/.test(m[1])}));e.value=(e.options.find(o=>o.selected)||e.options[0])?.value??"";}
 }
 test("user patch round-trip and invalid import preserve instrument state",async()=>{
   const h=motionFixture(appSource);patchForm(h,htmlSource);
@@ -333,4 +334,40 @@ test("user patch round-trip and invalid import preserve instrument state",async(
   expect(h.get("dimension").value).toBe("3");expect(h.get("reverb").value).toBe("0.6");
   const before=h.configured.at(-1);p.numbers.feedback=2;input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");
   expect(h.configured.at(-1)).toEqual(before);expect(h.get("patch-status").textContent).toBe("Invalid patch number: feedback");
+});
+
+const G=globalThis.SpectralGenerative;
+test("generative logical streams replay 1000 steps independently and stay bounded",()=>{
+  const cfg={...G.defaults,density:1},a=G.create(420),b=G.create(420),c=G.create(420);
+  let same=true,bounded=true,isolated=true;const drums=new Set(),notes=new Set();
+  for(let i=0;i<1000;i++){const lane=["A","B","C"][i%3],x=a.step(lane,.125,62,1,cfg),y=b.step(lane,.125,62,1,cfg);
+    same&&=JSON.stringify(x)===JSON.stringify(y);bounded&&=x.probability>=0&&x.probability<=1&&(x.note===null||x.note>=0&&x.note<=127);
+    if(lane==="A")isolated&&=JSON.stringify(x)===JSON.stringify(c.step("A",.125,62,1,cfg));
+    if(x.drum)drums.add(x.drum);if(x.note!==null)notes.add(x.note);}
+  expect(same).toBe(true);expect(bounded).toBe(true);expect(isolated).toBe(true);expect(drums.size).toBe(4);expect(notes.size>4).toBe(true);
+  expect(a.snapshot()).toEqual(b.snapshot());expect(a.snapshot().steps).toEqual([334,333,333]);
+  expect(Math.abs(Math.hypot(...a.snapshot().pair)-1)<1e-10).toBe(true);
+});
+test("generative absolute grid drops missed ticks, validates config, and gates density",()=>{
+  expect(G.due(null,0,125)).toEqual({next:125,skipped:0});expect(G.due(125,100,125)).toBeNull();expect(G.due(125,500,125)).toEqual({next:625,skipped:3});
+  const cfg={...G.defaults,seed:0,density:0};expect(G.create(0).step("B",.2,127,1,cfg).active).toBe(false);
+  let refused=false;try{G.validate({...cfg,divA:0});}catch{refused=true;}expect(refused).toBe(true);
+});
+test("one held D4 generates three independent lanes, stops on release and skips stalls",async()=>{
+  const h=motionFixture(appSource);patchForm(h,htmlSource);
+  h.get("gen").checked=true;await h.get("gen").emit("change");h.get("genDensity").value="1";
+  expect(["A","B","C"].map(l=>h.get("genDiv"+l).value)).toEqual(["3","4","2"]);
+  await h.get("midi-enable").emit("click");const send=data=>h.port.onmidimessage({data:new Uint8Array(data)});
+  send([144,62,127]);await Promise.resolve();await Promise.resolve();expect(h.played.length).toBe(0);
+  h.frame(0);h.frame(125);h.frame(167);h.frame(250);h.frame(500);
+  expect(h.played.some(x=>x[0].endsWith(":gen:A"))).toBe(true);expect(h.played.some(x=>x[0].endsWith(":gen:B"))).toBe(true);expect(h.hits.length).toBe(3);
+  const count=h.played.length,drums=h.hits.length;h.frame(4000);expect(h.played.length-count).toBe(2);expect(h.hits.length-drums).toBe(1);
+  send([128,62,0]);const end=h.played.length;h.frame(5000);expect(h.played.length).toBe(end);
+  h.get("arp").checked=true;await h.get("arp").emit("change");expect(h.get("gen").checked).toBe(false);
+});
+test("generative patch persistence and legacy SYNTH-005 compatibility",async()=>{
+  const h=motionFixture(appSource);patchForm(h,htmlSource);h.get("preset").value="singularity";await h.get("apply-preset").emit("click");
+  await h.get("patch-save").emit("click");const p=JSON.parse(h.downloads.at(-1).parts[0]);expect(p.generative.enabled).toBe(true);expect(p.generative.scale).toBe("phrygian");
+  const input=h.get("patch-load");delete p.generative;p.flags.arp=true;input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("gen").checked).toBe(false);expect(h.get("arp").checked).toBe(true);
+  p.generative={...G.defaults,enabled:true};input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("patch-status").textContent).toBe("Choose arpeggiator or generative mode");expect(h.get("gen").checked).toBe(false);
 });
