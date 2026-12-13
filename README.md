@@ -102,6 +102,10 @@ The third engine simulates a two-qubit pure state with four complex amplitudes i
 
 The four oscillator gains are (1−d+dP00, dP01, dP10, dP11); XX modulates cutoff, YY stereo/B detune, ZZ C detune, entropy adds up to 50 cents to D detune. This is a declared creative mapping, not an experimental test of nonlocality. Quantum bypass restores oscillator A, and the twelve-voice limit includes tails. D exists only in pair mode. Each state engine is independent; switching silences voices and stops evolution. Bell Cathedral, Spooky Action and Singlet Machine are new factory patches. No hardware quantum computation, audio-rate simulation or deterministic audio capture is claimed.
 
+### Controller profiles
+
+Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (256 KiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional, waiting for a knob to approach or cross the current parameter value. Pitch bend is per input/channel, ±2 semitones including release tails.
+
 ## Reproducibility
 
 SPECTRAL prioritizes:

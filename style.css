@@ -35,3 +35,5 @@ button:disabled{opacity:.5;cursor:default}
 
 /* SYNTH-004 */
 #pair-view .prob{margin:5px 0}#pair-view .prob span{min-width:92px}#pair-entropy{font-size:12px}
+
+#learn-list li{margin:4px 0}#learn-list button{min-height:26px;padding:3px 7px;margin-left:8px}#profile-load,#factory-port{max-width:100%}
