@@ -46,3 +46,6 @@ button:disabled{opacity:.5;cursor:default}
 
 /* SYNTH-007 */
 #compRoot{max-width:7em}#composer-load{max-width:100%}#composer-plan{overflow-wrap:anywhere;line-height:1.6}
+
+/* SYNTH-009: navigation without hiding or remounting instrument controls. */
+.workstation-nav{gap:5px}.workstation-nav a{font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:3px;padding:4px 7px}.workstation-nav a:hover{border-color:var(--mint)}#workstation-panic{margin-left:auto;border-color:var(--amber);color:var(--amber)}main section[id]{scroll-margin-top:260px}#performance{scroll-margin-top:0}#session-load{max-width:100%}#arrangement-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin-top:8px}#arrangement-strip .bar{font:11px ui-monospace,monospace;border:1px solid var(--line);padding:7px;border-left:3px solid var(--dim)}#arrangement-strip .verse{border-left-color:var(--mint)}#arrangement-strip .chorus{border-left-color:var(--amber)}@media(max-width:750px),(max-height:650px){main section[id]{scroll-margin-top:12px}}@media(max-width:400px){.controls{grid-template-columns:1fr}}

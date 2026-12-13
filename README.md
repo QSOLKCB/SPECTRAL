@@ -1,6 +1,10 @@
 # SPECTRAL
 
-**Deterministic sonification, creative audible geometry, spectral analysis, and reproducible source-stem generation.**
+**The Quantum Workstation — v3.0.0 release candidate.** Browser-native quantum-state synthesis, generative composition, deterministic sonification, creative audible geometry, spectral analysis and reproducible source-stem generation.
+
+[Open the workstation](https://qsolkcb.github.io/SPECTRAL/) · [Getting started](GETTING_STARTED.md) · [Research laboratory](research/README.md) · [Release qualification](RELEASE-v3.0.0.md)
+
+[![Workstation checks](https://github.com/QSOLKCB/SPECTRAL/actions/workflows/workstation.yml/badge.svg)](https://github.com/QSOLKCB/SPECTRAL/actions/workflows/workstation.yml)
 
 [![DOI: Spectral Algebraics](https://zenodo.org/badge/DOI/10.5281/zenodo.21308248.svg)](https://doi.org/10.5281/zenodo.21308248)
 [![DOI: Collective Modes v1.2](https://zenodo.org/badge/DOI/10.5281/zenodo.21293821.svg)](https://doi.org/10.5281/zenodo.21293821)
@@ -15,7 +19,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-007 instrument with independent qubit, qutrit and two-qubit joint modes, industrial synthesis, generative performance and a finite composition workstation. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-009 workstation with independent qubit, qutrit and two-qubit joint modes, industrial synthesis, generative performance, finite composition, portable sessions and production ZIP export. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -24,6 +28,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 | [rb-420](rb-420/) | Browser-native **RB-420 Acid Tracker Workstation 1.0**. An original dual-acid groovebox and algorithmic 808/909 rhythm workstation with a Pattern Master piano roll, deterministic and live 30-second PCM recording, an eight-channel Impulse-style tracker, seeded guitar/synth Sound Lab, WAV/recipe/project export, and no build or network requirements. |
 | [OMI-ISA](OMI-ISA/) | OMI/XOR/E8 sonification experiments, including XOR-ring and fractal-cosmovirus mappings. |
 | [PHOTOACOUSTIC](PHOTOACOUSTIC/) | Browser-native **SPECTRAL Photoacoustic Laboratory 2.0**. A deterministic light-to-sound model and music generator that maps synthetic or local WAV-derived light intensity through explicit optical, thermal, pressure, and resonator stages. |
+| [research](research/) | Offline musical-invariant and artifact-consistency laboratory; isolated from browser runtime and development-only. |
 | [archive](archive/) | Historical root-level audio, images, presets and experimental scripts, retained with their original Git blob identities. |
 | [SONIFICATION](SONIFICATION/) | Scripts, datasets, audio, figures, and supporting material associated with the receipt-bound deterministic information-lattice sonification research cited below. |
 
@@ -39,7 +44,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-007 — The Emergent Composer)
+index.html                     Quantum Workstation (SYNTH-009 — v3.0.0 candidate)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -129,6 +134,16 @@ Independent streams are separate from the live synth state: they do not collapse
 The finite composition workstation is separate from the existing live generative instrument. Choose root MIDI note (62 = D4), 4/8/16 bars in 4/4, scale-degree progression, motif variation and accent probability. It uses the existing generator configuration and tempo/gate. Four arrangement sections (intro, verse, chorus, breakdown) shape rhythmic density and velocity; the first-bar melody motif is recalled with seeded variation in the chorus, with scale-derived chord voicings on chorus downbeats. Each lane retains independent simulated quantum streams. A frozen plan contains integer ticks at 840 PPQN, arrangement metadata, motif and note events. Build again after edits. Export JSON, or import and verify the entire plan against exact seeded reconstruction (field order is immaterial, 2 MiB cap). The same logical input yields the same plan in the tested environment; no cross-engine floating-point identity claim.
 
 Dedicated composition mixer: independent bass/melody waveforms and ADSR, percussion attack/decay/release, volume/pan/mute/solo. The composition preview and offline PCM16 stereo WAV stems use a separate bounded sample renderer (22,050 Hz, same full length for every stem, half-second tail, maximum 97 seconds). They do not include the shared live industrial effects or live quantum timbre mapping. Percussion is generated from deterministic seeded noise and pitched decays; rendered audio is not asserted bit-identical across browser engines. Preview uses the existing Web Audio context after the live master; the live branch is muted during preview, and its own mixer controls level. PCM16 export and preview clip only at the output boundary; stems use fixed gain rather than independent peak normalization. Panic/hidden-tab/playing a live note stops preview. Format-1 SMF export has conductor tempo/time-signature plus bass, melody/harmony and channel-10 percussion tracks, mixer CC7/10 and approximate General MIDI programs; no embedded effects or ADSR. Muted/non-solo lanes export silent stems and no MIDI notes. Save each stem individually or the full mix. Patch JSON gains optional composer settings; prior patches remain valid and default composer settings on load. No live transport or playback cursor is serialized.
+
+## SYNTH-008 — The Musical Invariant
+
+The isolated [research laboratory](research/README.md) checks exact paired symbolic invariants, native MIDI correspondence, WAV stem reconstruction and SHA-256 bundle integrity. It is not loaded by the instrument. Its outputs are development-only, not prospective AIPAP results.
+
+## SYNTH-009 — The Quantum Workstation
+
+Final integration for the v3.0.0 release candidate. Sticky performance shortcuts jump to existing panels without remounting the controls; panic remains accessible from the playing surface. The composer displays a labelled bar strip. SAVE SESSION JSON stores the patch, keyboard octave, soft takeover, optional MIDI mappings and optional frozen composition; loading validates each part before applying it and restarts clocks/seeds. No autoplay, automatic storage, MIDI permission, recorded PCM, held notes or PRNG cursor is serialized. An omitted MIDI profile leaves existing mappings intact. Session imports/exports are capped at 4 MiB; old patch and MIDI formats remain unchanged.
+
+PRODUCTION ZIP exports the six native composition/MIDI/WAV artifacts in a stored ZIP with fixed metadata and CRC32, without new dependencies or multiple automatic downloads. Extract locally and inspect using research/lab.js. The archive is not a signed custody bundle, and audio is not asserted bit-identical across engines. See [Getting started](GETTING_STARTED.md) and [release qualification](RELEASE-v3.0.0.md).
 
 ## Reproducibility
 
