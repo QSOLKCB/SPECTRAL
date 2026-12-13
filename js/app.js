@@ -70,7 +70,7 @@ globalThis.SpectralGenerative = (function generative(Q,T,E){
      return {lane,step:k,outcome,probability,note,drum,active,velocity:velocity*(lane==="A"?.8:lane==="B"?.65:.7)};
    }
    function snapshot(){return {steps:steps.slice(),qubit:a.slice(),qutrit:b.slice(),pair:c.slice()};}
-   return Object.freeze({step,snapshot});
+   return Object.freeze({step,snapshot,stepCount(lane){const i=["A","B","C"].indexOf(lane);if(i<0)throw Error("Invalid lane");return steps[i];}});
  }
  function due(next,now,interval){
    if(!Number.isFinite(now)||!Number.isFinite(interval)||interval<=0||next!==null&&!Number.isFinite(next))throw Error("Invalid grid");
@@ -289,13 +289,15 @@ function tickGenerative(now){
     if(lane.voice&&now>=lane.off)stopGenVoice(lane);
     const interval=beat/cfg["div"+lane.name],d=G.due(lane.next,now,interval);if(!d)continue;
     lane.next=d.next;genSkipped+=d.skipped;stopGenVoice(lane);
-    const index=gen.snapshot().steps[["A","B","C"].indexOf(lane.name)],entry=roots[index%roots.length],source=entry[0],root=entry[1];
+    const index=gen.stepCount(lane.name),entry=roots[index%roots.length],source=entry[0],root=entry[1];
     const event=gen.step(lane.name,interval/1000,root.note,root.velocity,cfg);genEvents++;
     $("gen-lane-"+lane.name).textContent=lane.name+" · step "+(event.step+1)+" · outcome "+event.outcome+" · p "+event.probability.toFixed(3)+" · "+(event.active?(event.drum||"MIDI "+event.note):"rest");
     if(!event.active)continue;
     const id=source+":gen:"+lane.name,bend=source.startsWith("m:")?(bends.get(source.slice(0,source.lastIndexOf(":")+1))||0):0;
-    if(lane.name==="C"){if(typeof A.hit==="function")A.hit(id,event.drum,event.velocity);}
-    else if(A.noteOn(id,event.note,event.velocity,bend)){lane.voice={id,source};lane.off=now+interval*Math.max(.1,Math.min(.9,Number($("arpGate").value)));}
+    let admitted=false;
+    if(lane.name==="C")admitted=A.hit(id,event.drum,event.velocity);
+    else if(A.noteOn(id,event.note,event.velocity,bend)){admitted=true;lane.voice={id,source};lane.off=now+interval*Math.max(.1,Math.min(.9,Number($("arpGate").value)));}
+    if(!admitted)$("gen-lane-"+lane.name).textContent+=" · voice refused";
   }
   $("gen-status").textContent="Logical steps "+genEvents+" · missed grid ticks "+genSkipped;sync();
 }

@@ -92,7 +92,7 @@ test("qutrit population-moving factory generators",()=>{
 
 /* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
 function motionFixture(source){
-  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[];let panics=0;
+  const nodes=new Map(), frames=[], configured=[], played=[], bent=[], released=[], downloads=[], hits=[], silenced=[];let panics=0;
   const drawing=new Proxy({}, {get:()=>()=>{}});
   function element(){
     const listeners=new Map();
@@ -110,12 +110,12 @@ function motionFixture(source){
   const document=Object.assign(element(),{hidden:false,getElementById:get,createElement:element,querySelectorAll:selector=>selector==="[data-gate]"?[hadamard]:[]});
   const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
   const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralPair:globalThis.SpectralPair,SpectralIndustrial:globalThis.SpectralIndustrial,SpectralAudio:{
-    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
+    configure(p){configured.push(p);},start:async()=>{},panic(){panics++;},noteOn(...args){played.push(args);return true;},noteOff(id){released.push(id);},hit(...args){hits.push(args);return true;},silencePrefix(prefix){silenced.push(prefix);},bendPrefix(...args){bent.push(args);},count:()=>0,analyser:()=>null
   }};
   const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
   new Function("globalThis","document","window","navigator","requestAnimationFrame","Blob","URL","setTimeout",source)(
     globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn),class{constructor(parts,opts){this.parts=parts;this.type=opts.type;}},{createObjectURL(blob){downloads.push(blob);return "blob:fixture";},revokeObjectURL(){}},()=>0);
-  return {get,document,port,configured,played,bent,released,downloads,hits,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+  return {get,document,port,configured,played,bent,released,downloads,hits,silenced,hadamard,panics:()=>panics,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
 }
 async function rateBurst(source,target,{midi=true}={}){
   const h=motionFixture(source);
@@ -312,6 +312,19 @@ test("industrial rack, four oscillator voice, noise and bounded PCM tap",async()
   expect(all.find(n=>n.kind==="filter").type).toBe("notch");expect(all.filter(n=>n.kind==="delay").length).toBe(2);
   expect(sources.find(n=>n.kind==="noise").loop).toBe(true);a.panic();expect(sources.slice(1).every(n=>n.stopped&&n.disconnected)).toBe(true);
   expect(sources[0].stopped===undefined).toBe(true);
+  const drumStart=sources.length;
+  for(const kind of ["kick","hat","snare","tom"])expect(a.hit("m:drums:0:62:gen:C",kind,.8)).toBe(true);
+  expect(a.count()).toBe(4);expect(sources.slice(drumStart).map(n=>n.kind)).toEqual(["osc","noise","noise","osc"]);
+  sources[drumStart].onended();expect(a.count()).toBe(3);expect(sources[drumStart].disconnected).toBe(true);
+  a.silencePrefix("m:drums:1:");expect(a.count()).toBe(3);
+  a.silencePrefix("m:drums:0:");expect(a.count()).toBe(0);
+  expect(sources.slice(drumStart).every(n=>n.stopped&&n.disconnected)).toBe(true);
+  for(let i=0;i<12;i++)expect(a.noteOn("full"+i,60+i)).toBe(true);
+  expect(a.hit("overflow","kick")).toBe(false);expect(a.count()).toBe(12);
+  a.panic();
+  const stressStart=sources.length;for(let i=0;i<40;i++)expect(a.hit("transient:"+i,"hat")).toBe(true);
+  expect(a.count()).toBe(12);expect(sources.slice(stressStart,stressStart+28).every(n=>n.stopped&&n.disconnected)).toBe(true);
+  a.panic();expect(a.count()).toBe(0);expect(sources.slice(stressStart).every(n=>n.stopped&&n.disconnected)).toBe(true);
   a.recordStart(1);const proc=processors[0],input={length:9000,numberOfChannels:2,getChannelData:i=>new Float32Array(9000).fill(i?-.5:.5)};
   proc.onaudioprocess({inputBuffer:input});expect(a.recordStatus()).toEqual({active:false,seconds:1});expect(proc.onaudioprocess).toBeNull();
   const w=new DataView(a.recordStop());expect(w.getUint32(40,true)).toBe(32000);expect(w.getInt16(44,true)).toBe(16384);expect(w.getInt16(46,true)).toBe(-16384);expect(a.recordStatus()).toBeNull();
@@ -370,4 +383,30 @@ test("generative patch persistence and legacy SYNTH-005 compatibility",async()=>
   await h.get("patch-save").emit("click");const p=JSON.parse(h.downloads.at(-1).parts[0]);expect(p.generative.enabled).toBe(true);expect(p.generative.scale).toBe("phrygian");
   const input=h.get("patch-load");delete p.generative;p.flags.arp=true;input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("gen").checked).toBe(false);expect(h.get("arp").checked).toBe(true);
   p.generative={...G.defaults,enabled:true};input.files=[{size:1000,text:async()=>JSON.stringify(p)}];await input.emit("change");expect(h.get("patch-status").textContent).toBe("Choose arpeggiator or generative mode");expect(h.get("gen").checked).toBe(false);
+});
+
+test("generative transport respects MIDI sustain, all-sound-off, hidden tabs and restart",async()=>{
+  const h=motionFixture(appSource);patchForm(h,htmlSource);
+  h.get("gen").checked=true;await h.get("gen").emit("change");h.get("genDensity").value="1";
+  await h.get("midi-enable").emit("click");const send=data=>h.port.onmidimessage({data:new Uint8Array(data)});
+  send([144,62,127]);await Promise.resolve();await Promise.resolve();h.frame(0);
+  const first=h.played.map(x=>x[1]);expect(first.length).toBe(2);
+  send([176,64,127]);send([128,62,0]);h.frame(500);expect(h.played.length).toBe(4);
+  send([176,64,0]);h.frame(1000);expect(h.played.length).toBe(4);
+  send([144,62,127]);await Promise.resolve();await Promise.resolve();h.frame(1100);
+  expect(h.played.slice(-2).map(x=>x[1])).toEqual(first);
+  send([176,120,0]);expect(h.silenced.at(-1)).toBe("m:fixture:0:");const n=h.played.length,dr=h.hits.length;h.frame(2000);expect(h.played.length).toBe(n);expect(h.hits.length).toBe(dr);
+  send([144,62,127]);await Promise.resolve();await Promise.resolve();h.frame(2100);
+  h.document.hidden=true;await h.document.emit("visibilitychange");const end=h.played.length;
+  send([144,64,127]);h.frame(3000);h.document.hidden=false;await h.document.emit("visibilitychange");h.frame(4000);
+  expect(h.played.length).toBe(end);expect(h.get("gen-status").textContent).toBe("Hold a note · generative clock idle");
+});
+test("generative lane measurement collapse, density and rate controls preserve logical invariants",()=>{
+  const config={...G.defaults,seed:11,density:1,rateC:0},g=G.create(11);
+  for(let i=0;i<12;i++){const ev=g.step("C",.2,62,1,config);expect(ev.outcome).toBe(0);expect(ev.drum).toBe("kick");}
+  expect(g.snapshot().pair).toEqual(E.basis());
+  const silent={...config,percussion:false,rateC:.7};expect(g.step("C",.2,62,1,silent).active).toBe(false);
+  const x=G.create(11),y=G.create(11);let diverged=false;
+  for(let i=0;i<100;i++){const a=x.step("A",.2,62,1,{...config,rateA:0}),b=y.step("A",.2,62,1,{...config,rateA:.7});diverged||=a.outcome!==b.outcome;}
+  expect(diverged).toBe(true);
 });
