@@ -185,10 +185,43 @@ globalThis.SpectralComposer = (function composer(Q,G){
  }
  return Object.freeze({defaults,validateSettings,build,replay,midi,render,wav,audible,ppqn:PPQN,rate});
 })(globalThis.SpectralQuantum,globalThis.SpectralGenerative);
+globalThis.SpectralWorkstation = (function workstation(C){
+ "use strict";
+ const names=Object.freeze(["spectral-composition.json","spectral-composition.mid","spectral-stem-A.wav","spectral-stem-B.wav","spectral-stem-C.wav","spectral-mix.wav"]),cap=40*1024*1024,sessionCap=4*1024*1024;
+ const table=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
+ function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=table[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+ function ascii(s){const bytes=new Uint8Array(s.length);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c>127)throw Error("Non-ASCII production record");bytes[i]=c;}return bytes;}
+ // Stored ZIP: no compression dependency, no timestamps from the clock, no paths.
+ function zip(files){
+   if(!Array.isArray(files)||files.length!==names.length)throw Error("Invalid production archive");
+   let size=22;const entries=files.map((entry,i)=>{
+     if(!entry||entry.name!==names[i]||!(entry.bytes instanceof Uint8Array)||!entry.bytes.length)throw Error("Invalid production entry");
+     const name=ascii(entry.name);size+=30+46+2*name.length+entry.bytes.length;
+     if(size>cap)throw Error("Production archive exceeds 40 MiB");
+     return {...entry,nameBytes:name,crc:crc32(entry.bytes)};
+   });
+   const out=new Uint8Array(size),d=new DataView(out.buffer);let p=0;
+   const u16=(i,v)=>d.setUint16(i,v,true),u32=(i,v)=>d.setUint32(i,v,true);
+   for(const e of entries){const n=e.nameBytes.length,s=e.bytes.length;e.offset=p;
+     u32(p,0x04034b50);u16(p+4,20);u16(p+12,33);u32(p+14,e.crc);u32(p+18,s);u32(p+22,s);u16(p+26,n);
+     out.set(e.nameBytes,p+30);out.set(e.bytes,p+30+n);p+=30+n+s;}
+   const start=p;
+   for(const e of entries){const n=e.nameBytes.length,s=e.bytes.length;
+     u32(p,0x02014b50);u16(p+4,20);u16(p+6,20);u16(p+14,33);u32(p+16,e.crc);u32(p+20,s);u32(p+24,s);u16(p+28,n);u32(p+42,e.offset);
+     out.set(e.nameBytes,p+46);p+=46+n;}
+   u32(p,0x06054b50);u16(p+8,entries.length);u16(p+10,entries.length);u32(p+12,p-start);u32(p+16,start);
+   return out;
+ }
+ function production(plan){
+   const p=C.replay(plan),bytes=[ascii(JSON.stringify(p,null,2)+"\n"),C.midi(p),...["A","B","C","mix"].map(l=>new Uint8Array(C.wav(p,l)))];
+   return zip(names.map((name,i)=>({name,bytes:bytes[i]})));
+ }
+ return Object.freeze({names,sessionCap,crc32,zip,production});
+})(globalThis.SpectralComposer);
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
-const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,G=globalThis.SpectralGenerative,C=globalThis.SpectralComposer,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
+const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,G=globalThis.SpectralGenerative,C=globalThis.SpectralComposer,W=globalThis.SpectralWorkstation,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
 let s=Q.reset(),q=T.basis(),pair=E.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
 let lfoPhase=0,lfoClock=null,arpClock=null,arpIndex=0,arpVoice=null,arpOff=0,recordPending=null,finishedWav=null;
 let composition=null,previewToken=null,previewActive=false;
@@ -247,7 +280,8 @@ function tickMotion(now){
   else s=Q.evolve(s,rates.slice(0,3).map(id=>Number($(id).value)),Math.min(.1,elapsed));
   update();
 }
-const learning=globalThis.SpectralMIDILearn(["depth","cutoff","resonance","volume","detune","detuneC","fmIndex","fmRatio","drive","rateX","rateY","rateZ","qRate","pairRate","detuneD","noise","ring","chorus","delayMix","delayTime","feedback","reverb","crush","lfoRate"]);
+const midiTargets=["depth","cutoff","resonance","volume","detune","detuneC","fmIndex","fmRatio","drive","rateX","rateY","rateZ","qRate","pairRate","detuneD","noise","ring","chorus","delayMix","delayTime","feedback","reverb","crush","lfoRate"];
+const learning=globalThis.SpectralMIDILearn(midiTargets);
 const takeover=globalThis.SpectralPickup();
 const factoryCC={73:"depth",72:"cutoff",91:"resonance",1:"volume",93:"detuneC",71:"fmIndex",5:"fmRatio",84:"drive"};
 function showLearning(){const list=$("learn-list");list.replaceChildren();for(const b of learning.entries()){const li=document.createElement("li");li.textContent=(ports.get(b.port)?.name||"MIDI input")+" · ch "+(b.channel+1)+" · CC"+b.cc+" → "+b.target;const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>{learning.remove(b.port,b.channel,b.cc);takeover.reset();showLearning();});li.append(remove);list.append(li);}}
@@ -430,11 +464,15 @@ function stopPreview(){
   if(previewActive&&typeof A.stopComposition==="function")A.stopComposition();
   previewActive=false;if(wasActive)$("composer-status").textContent="Preview stopped · plan retained";
 }
-function invalidateComposition(){stopPreview();composition=null;$("composer-plan").textContent="No frozen plan";$("composer-status").textContent="Settings changed · build a new plan";}
+function invalidateComposition(){stopPreview();composition=null;renderArrangement(null);$("composer-plan").textContent="No frozen plan";$("composer-status").textContent="Settings changed · build a new plan";}
 function installComposition(plan){
-  composition=plan;
+  composition=plan;renderArrangement(plan);
   $("composer-plan").textContent=plan.arrangement.map(b=>b.bar+" "+b.section+" · degree "+b.degree+" · root "+b.root).join(" | ");
   $("composer-status").textContent=plan.events.length+" events · "+plan.config.settings.bars+" bars · "+plan.config.bpm+" BPM · plan frozen";
+}
+function renderArrangement(plan){
+  const el=$("arrangement-strip");el.replaceChildren();if(!plan)return;
+  for(const b of plan.arrangement){const cell=document.createElement("span");cell.className="bar "+b.section;cell.textContent=b.bar+" · "+b.section+" · "+notes[b.root%12]+(Math.floor(b.root/12)-1);el.append(cell);}
 }
 function buildComposition(){
   stopPreview();
@@ -445,6 +483,7 @@ function composerAction(fn){try{fn();}catch(e){$("composer-status").textContent=
 $("composer-build").addEventListener("click",()=>composerAction(buildComposition));
 $("composer-save").addEventListener("click",()=>composerAction(()=>downloadLocal(JSON.stringify(requireComposition(),null,2)+"\n","application/json","spectral-composition.json")));
 $("composer-midi").addEventListener("click",()=>composerAction(()=>downloadLocal(C.midi(requireComposition()),"audio/midi","spectral-composition.mid")));
+$("production-zip").addEventListener("click",()=>composerAction(()=>{const bytes=W.production(requireComposition());downloadLocal(bytes,"application/zip","spectral-production.zip");$("composer-status").textContent="Production ZIP exported · six aligned artifacts";}));
 for(const l of ["A","B","C","mix"])$("composer-wav-"+l).addEventListener("click",()=>composerAction(()=>{const p=requireComposition();const wav=C.wav(p,l);downloadLocal(wav,"audio/wav","spectral-"+(l==="mix"?"mix":"stem-"+l)+".wav");$("composer-status").textContent="Exported "+l+" · stereo PCM16, 22050 Hz";}));
 $("composer-load").addEventListener("change",async()=>{
   const input=$("composer-load"),file=input.files?.[0];if(!file)return;
@@ -483,6 +522,34 @@ function restorePatch(p){validatePatch(p);modeChange(p.dimension);for(const id o
 }
 $("patch-save").addEventListener("click",()=>{try{const p=patchSnapshot();validatePatch(p);downloadLocal(JSON.stringify(p,null,2)+"\n","application/json","spectral-patch.json");$("patch-status").textContent="Patch exported";}catch(e){$("patch-status").textContent=e.message;}});
 $("patch-load").addEventListener("change",async()=>{const input=$("patch-load"),file=input.files?.[0];if(!file)return;try{if(file.size>65536)throw Error("Patch exceeds 64 KiB");restorePatch(JSON.parse(await file.text()));$("patch-status").textContent="Patch loaded · seed restarted";}catch(e){$("patch-status").textContent=e.message;}finally{input.value="";}});
+// Session import validates every member before any audio or UI mutation.
+function validateSession(x){
+  if(!x||x.schema!=="spectral.session.v1"||!Number.isInteger(x.octave)||x.octave<1||x.octave>7||typeof x.softTakeover!=="boolean"||!Object.hasOwn(x,"composition")||!Object.hasOwn(x,"midi"))throw Error("Invalid workstation session");
+  validatePatch(x.patch);
+  const l=globalThis.SpectralMIDILearn(midiTargets);if(x.midi!==null)l.restore(x.midi);
+  const plan=x.composition===null?null:C.replay(x.composition);
+  if(plan){
+    const pc=plan.config,p=x.patch,g={...G.validate(Object.hasOwn(p,"generative")?p.generative:G.defaults),enabled:true},c=C.validateSettings(Object.hasOwn(p,"composer")?p.composer:C.defaults);
+    if(JSON.stringify(pc.settings)!==JSON.stringify(c)||JSON.stringify(pc.generator)!==JSON.stringify(g)||pc.bpm!==p.numbers.arpBpm||pc.gate!==p.numbers.arpGate)throw Error("Session plan does not match patch controls");
+  }
+  return {patch:x.patch,octave:x.octave,softTakeover:x.softTakeover,midi:x.midi===null?null:l.snapshot(),composition:plan};
+}
+function sessionSnapshot(){return {schema:"spectral.session.v1",patch:patchSnapshot(),octave:oct,softTakeover:$("soft-takeover").checked,midi:$("session-midi").checked?learning.snapshot():null,composition};}
+function restoreSession(x){
+  const v=validateSession(x);finishRecording();restorePatch(v.patch);oct=v.octave;keyboard();
+  if(v.midi!==null)learning.restore(v.midi);else learning.cancel();
+  $("soft-takeover").checked=v.softTakeover;$("session-midi").checked=v.midi!==null;takeover.reset();showLearning();
+  $("learn-status").textContent=v.midi===null?"Existing MIDI mappings retained":"Session mappings restored · connect original port IDs";
+  if(v.composition)installComposition(v.composition);
+}
+$("session-save").addEventListener("click",()=>{try{const x=sessionSnapshot();validateSession(x);const json=JSON.stringify(x,null,2)+"\n";if(new Blob([json]).size>W.sessionCap)throw Error("Session exceeds 4 MiB");downloadLocal(json,"application/json","spectral-session.json");$("session-status").textContent="Session saved · local file";}catch(e){$("session-status").textContent=e.message;}});
+let sessionImport=0;
+$("session-load").addEventListener("change",async()=>{
+  const el=$("session-load"),file=el.files?.[0],token=++sessionImport;if(!file)return;
+  try{if(file.size>W.sessionCap)throw Error("Session exceeds 4 MiB");const raw=await file.text();if(token!==sessionImport)return;restoreSession(JSON.parse(raw));$("session-status").textContent="Session restored · clocks and seeds restarted";}
+  catch(e){if(token===sessionImport)$("session-status").textContent=e.message;}finally{if(token===sessionImport)el.value="";}
+});
+$("workstation-panic").addEventListener("click",panic);
 function dragSphere(){
   const c=$("bloch");let drag=null;
   c.addEventListener("pointerdown",e=>{if(e.button!==0||drag)return;e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId);});
