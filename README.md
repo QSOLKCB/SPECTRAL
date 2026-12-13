@@ -15,7 +15,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-004 instrument with independent qubit, qutrit and two-qubit joint modes. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-005 instrument with independent qubit, qutrit and two-qubit joint modes and an industrial synthesis rack. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -39,7 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-004 — Spooky Action)
+index.html                     Quantum Instrument (SYNTH-005 — The Industrial Machine)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -105,6 +105,18 @@ The four oscillator gains are (1−d+dP00, dP01, dP10, dP11); XX modulates cutof
 ### Controller profiles
 
 Save/load MIDI JSON provides explicit offline persistence; imports validate atomically (2 MiB, 512 bindings, known targets, unique source keys, no reserved CC64/120/123). Device IDs are browser-specific; use the factory profile on a new connected input. The owner-derived MK-425C profile applies to the selected input on channel 1: CC73 depth, CC72 cutoff, CC91 resonance, CC1 volume, CC93 detuneC, CC71 fmIndex, CC5 fmRatio, CC84 drive. Individual binding removal is supported. Soft takeover is optional: once a knob approaches or crosses the parameter value it stays engaged through range-step rounding. A manual edit or another controller changing that parameter requires pickup again; loading a patch or profile and toggling takeover reset pickup. Pitch bend is per input/channel, ±2 semitones including release tails. Wheel position remains synchronized while the tab is hidden, without enabling hidden-tab playback.
+
+## SYNTH-005 — The Industrial Machine
+
+The three mathematical engines and their existing modulation mappings remain unchanged. The root live instrument adds a fixed eight-harmonic additive oscillator A option, seeded looping noise, ring modulation at the existing FM modulator frequency, low/high/band-pass and notch filters, modulated-delay chorus, bounded feedback delay, generated convolution reverb, and amplitude quantization (31 levels, not sample-rate reduction). Effects default to dry/off. Panic silences the output gate until a new note; internal effects may retain a residual tail.
+
+Three independent modulation routes add classical sine LFO or quantum observables (X/Y/Z, or pair entropy) to cutoff, pan, drive or FM depth. Quantum bypass disables the quantum sources but not classical modulation. Routes are bounded and combined without modifying base slider values. The arpeggiator uses held notes, up/down/bounce/played order, one/two octaves and live eighth-note steps at 40–240 BPM. It skips missed steps rather than generating a catch-up burst; this is not a sample-accurate sequencer or MIDI clock slave.
+
+Save/load patch JSON preserves synthesis/routing controls, current pure states of all three engines, measurement choices and seed. Loading stops voices and restarts the seed and LFO; it is not a performance replay and does not embed MIDI profiles. Imports are bounded to 64 KiB and validated before applying.
+
+Live recording taps post-master/post-panic-gate stereo PCM via ScriptProcessorNode (deprecated browser API retained for direct-file compatibility), up to 30 seconds at the context sample rate, 8–192 kHz. Stop/Save exports stereo PCM16 WAV; reaching the limit or hiding the tab stops capture and retains the take for explicit download. No network, microphone, deterministic audio identity or sample-accurate replay is claimed. Hardware/browser recording qualification is separate from automated tests.
+
+Industrial Forge, Rust Cathedral and Machine Clock are new factory patches. Existing presets default to the original synthesis settings.
 
 ## Reproducibility
 

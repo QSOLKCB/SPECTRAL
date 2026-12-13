@@ -43,7 +43,7 @@ globalThis.SpectralPickup = (function pickup(){
 if(typeof document==="undefined")return;
 const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
 let s=Q.reset(),q=T.basis(),pair=E.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
-let lfoPhase=0,lfoClock=null,arpClock=null,arpIndex=0,arpVoice=null,arpOff=0,recordPending=false,finishedWav=null;
+let lfoPhase=0,lfoClock=null,arpClock=null,arpIndex=0,arpVoice=null,arpOff=0,recordPending=null,finishedWav=null;
 const notes=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"],codes=["KeyZ","KeyS","KeyX","KeyD","KeyC","KeyV","KeyG","KeyB","KeyH","KeyN","KeyJ","KeyM","KeyQ","Digit2","KeyW","Digit3","KeyE","KeyR","Digit5","KeyT","Digit6","KeyY","Digit7","KeyU"],hints="Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U".split(" ");
 const controls=["attack","decay","sustain","release","cutoff","resonance","volume","detune","fmRatio","fmIndex","drive","depth","detuneC","detuneD","noise","ring","chorus","delayMix","delayTime","feedback","reverb","crush","lfoRate"],rates=["rateX","rateY","rateZ","qRate","pairRate"],fmt=v=>(Math.abs(v)<.0005?0:v).toFixed(3);
 const modIds=[0,1,2].map(i=>["modSource"+i,"modTarget"+i,"modAmount"+i]);
@@ -82,7 +82,7 @@ function modeChange(value){
 }
 function sync(){const active=new Set([...held.values()].map(v=>v.note));for(const [n,b]of buttons)b.classList.toggle("active",active.has(n));$("voices").textContent=A.count()+" / 12 voices";}
 async function press(id,n,velocity=1){if(!ok||held.has(id))return;const token={note:n,velocity};held.set(id,token);sync();try{await A.start();if(held.get(id)!==token)return;token.ready=true;if($("arp").checked){status.textContent="Arpeggiator active";return;}if(!A.noteOn(id,n,velocity,id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):0))held.delete(id);status.textContent="Audio active";sync();}catch(e){if(held.get(id)===token)held.delete(id);status.textContent=e.message;sync();}}
-function release(id){held.delete(id);if(arpVoice?.source===id)stopArpVoice();A.noteOff(id);sync();}
+function release(id){held.delete(id);if(arpVoice?.source===id)stopArpVoice();else A.noteOff(id);sync();}
 const sustainChannels=new Set(),deferredNotes=new Set(),ports=new Map(),bends=new Map();
 function panic(){stopArpVoice();arpClock=null;arpIndex=0;held.clear();sustainChannels.clear();deferredNotes.clear();A.panic();sync();}
 function updateRateReadouts(){for(const id of rates){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
@@ -212,28 +212,29 @@ function tickIndustrial(now){
       const seq=I.arpNotes(notes,$("arpPattern").value,Number($("arpOctaves").value));
       if(seq.length){const n=seq[arpIndex++%seq.length],id=n.id;const bend=id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):0;
         if(A.noteOn(id,n.note,n.velocity,bend))arpVoice={id,source:n.id};}
-      arpClock=now+step;arpOff=now+step*Math.max(.1,Math.min(.9,Number($("arpGate").value)));sync();
+      arpClock=arpClock===null?now+step:arpClock+(Math.floor((now-arpClock)/step)+1)*step;arpOff=now+step*Math.max(.1,Math.min(.9,Number($("arpGate").value)));sync();
     }
   }
   if(typeof A.recordStatus==="function"){const rec=A.recordStatus();if(rec){$("record-status").textContent="Recording "+rec.seconds.toFixed(1)+" / 30 s";if(!rec.active)finishRecording();}}
 }
 function downloadLocal(data,type,name){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function finishRecording(){if(typeof A.recordStop!=="function")return;const wav=A.recordStop();if(wav){if(wav.byteLength>44){finishedWav=wav;$("record-status").textContent="Take ready · STOP / SAVE WAV to export";}else $("record-status").textContent="No PCM captured";}}
+function finishRecording(){recordPending=null;if(typeof A.recordStop!=="function")return;const wav=A.recordStop();if(wav){if(wav.byteLength>44){finishedWav=wav;$("record-status").textContent="Take ready · STOP / SAVE WAV to export";}else $("record-status").textContent="No PCM captured";}}
 function drawSpectrum(a){if(!a||typeof a.getByteFrequencyData!=="function")return;const c=$("spectrum"),g=c.getContext("2d");if(!drawSpectrum.data||drawSpectrum.data.length!==a.frequencyBinCount)drawSpectrum.data=new Uint8Array(a.frequencyBinCount);a.getByteFrequencyData(drawSpectrum.data);g.clearRect(0,0,c.width,c.height);g.fillStyle="#52e9c1";const bins=96;for(let i=0;i<bins;i++){const lo=Math.floor(i*drawSpectrum.data.length/bins),hi=Math.floor((i+1)*drawSpectrum.data.length/bins);let peak=0;for(let k=lo;k<hi;k++)peak=Math.max(peak,drawSpectrum.data[k]);const h=c.height*peak/255;g.fillRect(i*c.width/bins,c.height-h,c.width/bins-1,h);}}
 const patchNumbers=[...controls,...rates,"arpBpm","arpGate","angle","seed",...modIds.map(r=>r[2])];
 const patchChoices=["wave","waveB","waveC","waveD","oscMode","filterType","generator","pair-generator","arpPattern","arpOctaves","basis","q-basis","pair-basis","pair-measure-side","bell-state","pair-side",...modIds.flatMap(r=>r.slice(0,2))];
 const patchFlags=["quantum-mode","motion","arp"];
 function patchSnapshot(){return {schema:"spectral.patch.v1",dimension,states:{qubit:s.slice(),qutrit:q.slice(),pair:pair.slice()},numbers:Object.fromEntries(patchNumbers.map(id=>[id,Number($(id).value)])),choices:Object.fromEntries(patchChoices.map(id=>[id,$(id).value])),flags:Object.fromEntries(patchFlags.map(id=>[id,$(id).checked]))};}
-function restorePatch(p){
+function validatePatch(p){
   if(!p||p.schema!=="spectral.patch.v1"||![2,3,4].includes(p.dimension))throw Error("Invalid patch");
   for(const id of patchNumbers){const el=$(id),v=p.numbers?.[id];if(typeof v!=="number"||!Number.isFinite(v)||v<Number(el.min)||v>Number(el.max)||((id==="seed"||id==="angle"||id==="arpBpm")&&!Number.isInteger(v)))throw Error("Invalid patch number: "+id);}
   for(const id of patchChoices){const el=$(id),v=p.choices?.[id];if(typeof v!=="string"||![...el.options].some(o=>o.value===v))throw Error("Invalid patch choice: "+id);}
   for(const id of patchFlags)if(typeof p.flags?.[id]!=="boolean")throw Error("Invalid patch flag");
   for(const [key,len]of [["qubit",4],["qutrit",6],["pair",8]]){const v=p.states?.[key];if(!Array.isArray(v)||v.length!==len||!v.every(Number.isFinite)||Math.abs(Math.hypot(...v)-1)>1e-9)throw Error("Invalid patch state: "+key);}
-  modeChange(p.dimension);for(const id of patchNumbers)$(id).value=String(p.numbers[id]);for(const id of patchChoices)$(id).value=p.choices[id];for(const id of patchFlags)$(id).checked=p.flags[id];
+  }
+function restorePatch(p){validatePatch(p);modeChange(p.dimension);for(const id of patchNumbers)$(id).value=String(p.numbers[id]);for(const id of patchChoices)$(id).value=p.choices[id];for(const id of patchFlags)$(id).checked=p.flags[id];
   s=p.states.qubit.slice();q=p.states.qutrit.slice();pair=p.states.pair.slice();rng=Q.random(p.numbers.seed);takeover.reset();lfoPhase=0;lfoClock=null;motionSettings();updateArpReadouts();update();
 }
-$("patch-save").addEventListener("click",()=>downloadLocal(JSON.stringify(patchSnapshot(),null,2)+"\n","application/json","spectral-patch.json"));
+$("patch-save").addEventListener("click",()=>{try{const p=patchSnapshot();validatePatch(p);downloadLocal(JSON.stringify(p,null,2)+"\n","application/json","spectral-patch.json");$("patch-status").textContent="Patch exported";}catch(e){$("patch-status").textContent=e.message;}});
 $("patch-load").addEventListener("change",async()=>{const input=$("patch-load"),file=input.files?.[0];if(!file)return;try{if(file.size>65536)throw Error("Patch exceeds 64 KiB");restorePatch(JSON.parse(await file.text()));$("patch-status").textContent="Patch loaded · seed restarted";}catch(e){$("patch-status").textContent=e.message;}finally{input.value="";}});
 function dragSphere(){
   const c=$("bloch");let drag=null;
@@ -251,7 +252,7 @@ for(const id of rates)$(id).addEventListener("input",()=>{takeover.invalidate(id
 for(const id of ["motion","generator","pair-generator"])$(id).addEventListener("input",motionSettings);
 $("arp").addEventListener("change",panic);
 for(const id of ["arpBpm","arpGate","arpPattern","arpOctaves"])$(id).addEventListener("input",()=>{stopArpVoice();arpClock=null;arpIndex=0;updateArpReadouts();});
-$("record-start").addEventListener("click",async()=>{if(recordPending||finishedWav)return;recordPending=true;try{await A.start();if(document.hidden)throw Error("Recording requires visible tab");A.recordStart(30);$("record-status").textContent="Recording";}catch(e){$("record-status").textContent=e.message;}finally{recordPending=false;}});
+$("record-start").addEventListener("click",async()=>{if(recordPending||finishedWav||A.recordStatus())return;const token={};recordPending=token;try{await A.start();if(recordPending!==token)return;if(document.hidden)throw Error("Recording requires visible tab");A.recordStart(30);$("record-status").textContent="Recording";}catch(e){if(recordPending===token)$("record-status").textContent=e.message;}finally{if(recordPending===token)recordPending=null;}});
 $("record-stop").addEventListener("click",()=>{finishRecording();if(finishedWav){downloadLocal(finishedWav,"audio/wav","spectral-performance.wav");finishedWav=null;$("record-status").textContent="Live WAV exported · not deterministic";}});
 $("apply-preset").addEventListener("click",applyPatch);$("midi-enable").addEventListener("click",toggleMidi);dragSphere();
 $("dimension").addEventListener("change",()=>modeChange(Number($("dimension").value)));

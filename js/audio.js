@@ -13,7 +13,7 @@ globalThis.SpectralIndustrial = (function industrial(){
   if(!["up","down","bounce","order"].includes(pattern)||![1,2].includes(octaves))throw Error("Invalid arpeggio");
   const base=pattern==="order"?[...notes]:[...notes].sort((a,b)=>a.note-b.note),seq=[];
   for(let o=0;o<octaves;o++)for(const n of base)if(n.note+12*o<=127)seq.push({...n,note:n.note+12*o});
-  if(pattern==="down")seq.reverse();if(pattern==="bounce"&&seq.length>2)seq.push(...seq.slice(1,-1).reverse());return seq;
+  if(pattern!=="order")seq.sort((a,b)=>a.note-b.note);if(pattern==="down")seq.reverse();if(pattern==="bounce"&&seq.length>2)seq.push(...seq.slice(1,-1).reverse());return seq;
  }
  function wav(left,right,rate,frames=left.length){
   if(!Number.isInteger(rate)||rate<8000||rate>192000||!Number.isInteger(frames)||frames<0||frames>rate*30||left.length<frames||right.length<frames)throw Error("Invalid PCM");
@@ -26,7 +26,7 @@ globalThis.SpectralIndustrial = (function industrial(){
 })();
 globalThis.SpectralAudio = (function audio(){
 "use strict";
-const voices=new Map(),tails=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,capture=null;
+const voices=new Map(),tails=new Set(),max=12;let ctx,bus,filter,pan,master,scope,pending,dry,wet,shaper,rack,noiseBuffer,additiveWave,outputGate,capture=null;
 const I=globalThis.SpectralIndustrial;
 let p={wave:"sawtooth",attack:.02,decay:.2,sustain:.65,release:.25,cutoff:1800,resonance:2,volume:.35,quantum:true,x:0,y:0,z:1,depth:1,waveB:"sine",detune:0,fmIndex:0,fmRatio:2,drive:0,dimension:2,waveC:"triangle",detuneC:0,populations:[1,0,0],c:0,waveD:"sine",detuneD:0,entanglement:0,...I.defaults,panOffset:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -73,7 +73,7 @@ function start(){if(!ctx){const C=globalThis.AudioContext||globalThis.webkitAudi
   const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++)curve[i]=Math.tanh(5*(2*i/(curve.length-1)-1))/Math.tanh(5);
   shaper.curve=curve;shaper.oversample="2x";
   bus.connect(dry).connect(filter);bus.connect(shaper).connect(wet).connect(filter);
-  filter.connect(pan);buildRack(pan,comp);comp.connect(master).connect(scope).connect(ctx.destination);configure({},true);}if(ctx.state==="running")return Promise.resolve();if(!pending)pending=ctx.resume().finally(()=>{pending=null;});return pending;}
+  filter.connect(pan);buildRack(pan,comp);outputGate=ctx.createGain();outputGate.gain.value=1;comp.connect(master).connect(outputGate).connect(scope).connect(ctx.destination);configure({},true);}if(ctx.state==="running")return Promise.resolve();if(!pending)pending=ctx.resume().finally(()=>{pending=null;});return pending;}
 function dispose(v){if(v.done)return;v.done=true;tails.delete(v);if(voices.get(v.id)===v)voices.delete(v.id);for(const n of[v.a,v.b,v.mod,v.fm,v.ga,v.gb,v.env,v.c,v.gc,v.d,v.gd,v.noise,v.noiseGain,v.ringDry,v.ringWet,v.ringDepth])if(n)n.disconnect();}
 function kill(v){if(v.done)return;try{v.a.stop();}catch{}try{v.b.stop();}catch{}try{v.mod.stop();}catch{}if(v.c){try{v.c.stop();}catch{}}if(v.d){try{v.d.stop();}catch{}}if(v.noise){try{v.noise.stop();}catch{}}dispose(v);}
 function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voices.has(id)||!Number.isInteger(note)||note<0||note>127||!Number.isFinite(velocity)||!Number.isFinite(bend))return false;while(voices.size+tails.size>=max&&tails.size)kill(tails.values().next().value);if(voices.size>=max)return false;const a=ctx.createOscillator(),b=ctx.createOscillator(),mod=ctx.createOscillator(),fm=ctx.createGain(),ga=ctx.createGain(),gb=ctx.createGain(),env=ctx.createGain(),t=ctx.currentTime,attack=Math.max(.005,p.attack),decay=Math.max(.005,p.decay),peak=clamp(velocity,0,1),sustain=peak*p.sustain; const base=440*Math.pow(2,(note-69)/12);a.frequency.value=b.frequency.value=base;b.type=p.waveB;mod.type="sine";mod.connect(fm).connect(a.frequency);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(peak,t+attack);env.gain.linearRampToValueAtTime(sustain,t+attack+decay);a.connect(ga).connect(env);b.connect(gb).connect(env);const v={id,a,b,mod,fm,base,ga,gb,env,t,attack,decay,peak,sustain,bend:clamp(bend,-200,200)};
@@ -84,21 +84,21 @@ function noteOn(id,note,velocity=1,bend=0){if(!ctx||ctx.state!=="running"||voice
   }else env.connect(bus);
   if(p.dimension>=3){v.c=ctx.createOscillator();v.gc=ctx.createGain();v.c.frequency.value=base;v.c.type=p.waveC;v.c.connect(v.gc).connect(env);}
   if(p.dimension===4){v.d=ctx.createOscillator();v.gd=ctx.createGain();v.d.frequency.value=base;v.d.type=p.waveD;v.d.connect(v.gd).connect(env);}
-  voices.set(id,v);blend(v,true);a.onended=()=>dispose(v);a.start(t);b.start(t);mod.start(t);if(v.c)v.c.start(t);if(v.d)v.d.start(t);if(v.noise)v.noise.start(t);return true;}
+  voices.set(id,v);smooth(outputGate.gain,1,true);blend(v,true);a.onended=()=>dispose(v);a.start(t);b.start(t);mod.start(t);if(v.c)v.c.start(t);if(v.d)v.d.start(t);if(v.noise)v.noise.start(t);return true;}
 function noteOff(id){const v=voices.get(id);if(!v)return;voices.delete(id);tails.add(v);const t=ctx.currentTime,e=Math.max(0,t-v.t),end=t+Math.max(.01,p.release),level=e<v.attack?v.peak*e/v.attack:e<v.attack+v.decay?v.peak+(v.sustain-v.peak)*(e-v.attack)/v.decay:v.sustain;v.env.gain.cancelScheduledValues(t);v.env.gain.setValueAtTime(level,t);v.env.gain.linearRampToValueAtTime(0,end);v.a.stop(end+.01);v.b.stop(end+.01);v.mod.stop(end+.01);if(v.c)v.c.stop(end+.01);if(v.d)v.d.stop(end+.01);if(v.noise)v.noise.stop(end+.01);}
 function bendPrefix(prefix,cents){if(!Number.isFinite(cents))return;for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix)){v.bend=clamp(cents,-200,200);blend(v);}}
 function silencePrefix(prefix){for(const v of [...voices.values(),...tails])if(v.id.startsWith(prefix))kill(v);}
-function panic(){for(const v of[...voices.values(),...tails])kill(v);}
+function panic(){for(const v of[...voices.values(),...tails])kill(v);if(outputGate)smooth(outputGate.gain,0,true);}
 function recordStart(seconds=30){
   if(capture)throw Error("Recording already active");
   if(!ctx||ctx.state!=="running"||typeof ctx.createScriptProcessor!=="function")throw Error("Live PCM capture unavailable");
-  if(!Number.isFinite(seconds)||seconds<1||seconds>30||ctx.sampleRate>192000||ctx.sampleRate<8000)throw Error("Invalid recording duration or sample rate");
+  if(!Number.isFinite(seconds)||seconds<1||seconds>30||!Number.isInteger(ctx.sampleRate)||ctx.sampleRate>192000||ctx.sampleRate<8000)throw Error("Invalid recording duration or sample rate");
   const rate=ctx.sampleRate,limit=Math.floor(rate*seconds),left=new Float32Array(limit),right=new Float32Array(limit),node=ctx.createScriptProcessor(2048,2,2),mute=ctx.createGain();mute.gain.value=0;
   const rec={rate,limit,left,right,node,mute,frames:0,active:true};
   node.onaudioprocess=e=>{if(!rec.active)return;const input=e.inputBuffer,n=Math.min(input.length,limit-rec.frames),l=input.getChannelData(0),r=input.numberOfChannels>1?input.getChannelData(1):l;left.set(l.subarray(0,n),rec.frames);right.set(r.subarray(0,n),rec.frames);rec.frames+=n;if(rec.frames>=limit)detach(rec);};
-  capture=rec;master.connect(node);node.connect(mute).connect(ctx.destination);
+  capture=rec;outputGate.connect(node);node.connect(mute).connect(ctx.destination);
 }
-function detach(rec){if(!rec.active)return;rec.active=false;rec.node.onaudioprocess=null;master.disconnect(rec.node);rec.node.disconnect();rec.mute.disconnect();}
+function detach(rec){if(!rec.active)return;rec.active=false;rec.node.onaudioprocess=null;outputGate.disconnect(rec.node);rec.node.disconnect();rec.mute.disconnect();}
 function recordStop(){if(!capture)return null;const rec=capture;detach(rec);capture=null;return I.wav(rec.left,rec.right,rec.rate,rec.frames);}
 function recordStatus(){return capture?{active:capture.active,seconds:capture.frames/capture.rate}:null;}
 return Object.freeze({start,configure,noteOn,noteOff,bendPrefix,silencePrefix,panic,recordStart,recordStop,recordStatus,analyser:()=>scope,count:()=>voices.size});
