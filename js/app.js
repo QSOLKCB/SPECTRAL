@@ -56,7 +56,8 @@ async function press(id,n,velocity=1){if(!ok||held.has(id))return;const token={n
 function release(id){held.delete(id);A.noteOff(id);sync();}
 const sustainChannels=new Set(),deferredNotes=new Set(),ports=new Map();
 function panic(){held.clear();sustainChannels.clear();deferredNotes.clear();A.panic();sync();}
-function motionSettings(){lastMotion=null;for(const id of rates){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
+function updateRateReadouts(){for(const id of rates){const el=$(id);$(id+"-out").textContent=el.value+" "+el.dataset.unit;}}
+function motionSettings(){lastMotion=null;updateRateReadouts();}
 function tickMotion(now){
   if(!$("motion").checked||document.hidden){lastMotion=null;return;}
   if(lastMotion===null){lastMotion=now;return;}
@@ -69,7 +70,7 @@ function tickMotion(now){
 }
 const learning=globalThis.SpectralMIDILearn(["depth","cutoff","resonance","volume","detune","detuneC","fmIndex","fmRatio","drive","rateX","rateY","rateZ","qRate"]);
 function showLearning(){const list=$("learn-list");list.replaceChildren();for(const b of learning.entries()){const li=document.createElement("li");li.textContent=(ports.get(b.port)?.name||"MIDI input")+" · ch "+(b.channel+1)+" · CC"+b.cc+" → "+b.target;list.append(li);}}
-function setCC(id,v){const el=$(id);el.value=String(Number(el.min)+(Number(el.max)-Number(el.min))*v/127);if(rates.includes(id))motionSettings();else settings();}
+function setCC(id,v){const el=$(id);el.value=String(Number(el.min)+(Number(el.max)-Number(el.min))*v/127);if(rates.includes(id))updateRateReadouts();else settings();}
 const prefixFor=id=>"m:"+encodeURIComponent(id)+":";
 function clearMidi(prefix,immediate=false){
   for(const id of [...held.keys()])if(id.startsWith(prefix))release(id);
@@ -157,7 +158,8 @@ function draw(now){tickMotion(now);const c=$("scope"),g=c.getContext("2d"),w=c.w
 try{$("tests").textContent="Mathematics: "+(Q.selfTest()+T.selfTest())+" checks PASS";ok=true;}catch(e){status.textContent=e.message;$("tests").textContent="Mathematics: FAIL";return;}
 $("start").addEventListener("click",async()=>{try{await A.start();status.textContent="Audio active";}catch(e){status.textContent=e.message;}});$("panic").addEventListener("click",panic);
 for(const id of [...controls,"wave","waveB","waveC","quantum-mode"])$(id).addEventListener("input",settings);
-for(const id of [...rates,"motion","generator"])$(id).addEventListener("input",motionSettings);
+for(const id of rates)$(id).addEventListener("input",updateRateReadouts);
+for(const id of ["motion","generator"])$(id).addEventListener("input",motionSettings);
 $("apply-preset").addEventListener("click",applyPatch);$("midi-enable").addEventListener("click",toggleMidi);dragSphere();
 $("dimension").addEventListener("change",()=>modeChange(Number($("dimension").value)));
 $("learn").addEventListener("click",()=>{if(!midi){$("learn-status").textContent="Enable MIDI first";return;}if(learning.armed()){learning.cancel();$("learn-status").textContent="Learning cancelled";return;}learning.arm($("learn-target").value);$("learn-status").textContent="Move a MIDI knob · click Learn again to cancel";});

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import "../js/quantum.js";
 import "../js/app.js";
 import "../js/audio.js";
@@ -75,4 +76,69 @@ test("qutrit population-moving factory generators",()=>{
     const moved=T.probabilities(T.evolve(s,k,.5,.25));
     expect(moved.some((v,i)=>Math.abs(v-p[i])>.05)).toBe(true);
   }
+});
+
+
+/* Exercise the real application event handlers with a deterministic DOM/MIDI/RAF fixture. */
+function motionFixture(source){
+  const nodes=new Map(), frames=[], configured=[];
+  const drawing=new Proxy({}, {get:()=>()=>{}});
+  function element(){
+    const listeners=new Map();
+    return {value:"0",min:"-2",max:"2",dataset:{unit:"turn/s"},checked:false,width:480,height:320,
+      classList:{toggle(){}},style:{setProperty(){}},setAttribute(){},append(){},replaceChildren(){},
+      getContext:()=>drawing,reportValidity:()=>true,
+      addEventListener(name,fn){(listeners.get(name)||listeners.set(name,[]).get(name)).push(fn);},
+      async emit(name,event={}){for(const fn of listeners.get(name)||[])await fn(event);}
+    };
+  }
+  const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+  get("generator").value="1";get("quantum-mode").checked=true;
+  const document={hidden:false,getElementById:get,createElement:element,querySelectorAll:()=>[],addEventListener(){}};
+  const port={id:"fixture",name:"MK-425C fixture",state:"connected"};
+  const globals={SpectralQuantum:Q,SpectralQutrit:T,SpectralAudio:{
+    configure(p){configured.push(p);},start:async()=>{},panic(){},count:()=>0,analyser:()=>null
+  }};
+  const navigator={requestMIDIAccess:async()=>({inputs:new Map([[port.id,port]])})};
+  new Function("globalThis","document","window","navigator","requestAnimationFrame",source)(
+    globals,document,{addEventListener(){}},navigator,fn=>frames.push(fn));
+  return {get,document,port,configured,frame(now){const fn=frames.shift();if(!fn)throw Error("No scheduled frame");fn(now);}};
+}
+async function rateBurst(source,target,{midi=true}={}){
+  const h=motionFixture(source);
+  if(target==="qRate"){h.get("dimension").value="3";await h.get("dimension").emit("change");}
+  if(midi){
+    await h.get("midi-enable").emit("click");
+    h.get("learn-target").value=target;await h.get("learn").emit("click");
+  }
+  h.get("motion").checked=true;await h.get("motion").emit("input");h.frame(0);
+  for(let i=1;i<=50;i++){
+    if(midi)h.port.onmidimessage({data:new Uint8Array([176,21,95])});
+    else{h.get(target).value=String(-2+4*95/127);await h.get(target).emit("input");}
+    h.frame(i*20);
+  }
+  const rate=Number(h.get(target).value),actual=h.configured.at(-1);
+  const expected=target==="qRate"?T.modulation(T.evolve(T.basis(),1,rate,1)):Q.bloch(Q.evolve(Q.reset(),["rateX","rateY","rateZ"].map(id=>id===target?rate:0),1));
+  const error=Math.max(...["x","y","z"].map(k=>Math.abs(actual[k]-expected[k])),
+    ...(target==="qRate"?actual.populations.map((v,i)=>Math.abs(v-expected.populations[i])):[]));
+  return {error,actual,expected,readout:h.get(target+"-out").textContent,rate,h};
+}
+
+const appSource=readFileSync(new URL("../js/app.js",import.meta.url),"utf8");
+test("50 Hz learned MIDI rate CCs preserve qubit and qutrit evolution",async()=>{
+  for(const target of ["rateX","rateY","rateZ","qRate"]){
+    const result=await rateBurst(appSource,target);
+    expect(result.error<1e-10).toBe(true);
+    expect(result.readout).toBe(result.rate+" turn/s");
+  }
+});
+test("rapid on-screen rate changes preserve evolution; pause resets clock",async()=>{
+  const {error,h}=await rateBurst(appSource,"qRate",{midi:false});
+  expect(error<1e-10).toBe(true);
+  const before=h.configured.at(-1);
+  h.get("motion").checked=false;await h.get("motion").emit("input");h.frame(1020);h.frame(5020);
+  h.get("motion").checked=true;await h.get("motion").emit("input");h.frame(5040);
+  expect(h.configured.at(-1)).toEqual(before);
+  h.frame(5080);
+  expect(h.configured.at(-1).populations.some((v,i)=>Math.abs(v-before.populations[i])>1e-5)).toBe(true);
 });
