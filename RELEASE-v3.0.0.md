@@ -19,9 +19,12 @@ git diff --exit-code 4d2d7d605fa359325bd200b637e74f02299e8aa4 -- \
   research js/audio.js js/quantum.js .zenodo.json spectral_algebraics.pdf
 bun --version
 bun test tests/synth.test.js
+bun test tests/glitch.test.js
 bun test research/
 vnu index.html
 vnu --css style.css
+vnu glitch.html
+vnu --css glitch.css
 ```
 
 ## Owner browser qualification (not automatically satisfied by unit tests)
@@ -38,6 +41,7 @@ vnu --css style.css
       remain visible, not be normalized away.
 - [ ] Save/restore session including a frozen plan and optional mappings;
       test omitted mappings, invalid session rejection, old patch import.
+- [ ] Open standalone glitch.html; audition D418 Digi and 8580 Comparison, manual register steps, physical MIDI/sustain/panic, local sample, patch and recording export. Verify the normal workstation stays unchanged.
 - [ ] Record exact commit/tree, native test logs and owner PASS in the review.
 - [ ] Verify merged tree matches qualified tree; tag v3.0.0 only after acceptance.
 

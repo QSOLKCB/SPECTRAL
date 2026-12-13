@@ -5,6 +5,9 @@ on:
     paths:
       - 'index.html'
       - 'style.css'
+      - 'glitch.html'
+      - 'glitch.css'
+      - 'tests/glitch.test.js'
       - 'js/**'
       - 'tests/synth.test.js'
       - 'research/**'
@@ -13,6 +16,9 @@ on:
     paths:
       - 'index.html'
       - 'style.css'
+      - 'glitch.html'
+      - 'glitch.css'
+      - 'tests/glitch.test.js'
       - 'js/**'
       - 'tests/synth.test.js'
       - 'research/**'
@@ -33,4 +39,5 @@ jobs:
           bun-version: '1.4.5'
       - run: bun --version
       - run: bun test tests/synth.test.js
+      - run: bun test tests/glitch.test.js
       - run: bun test research/

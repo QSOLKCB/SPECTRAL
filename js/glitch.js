@@ -49,7 +49,7 @@ function wav(samples,rate){
 }
 function engine(rate){
  if(!Number.isInteger(rate)||rate<8000||rate>192000)throw Error("Invalid audio rate");
- let p=validate(defaults),voices=[],counter=0,clock=0,register=p.register,last=0,hp=0,lp=0,rng=random(p.seed),sample=null,digiOwner=null,digiPhase=0,samplePos=0,noise=0,writeCount=0,manual=false;
+ let p=validate(defaults),voices=[],counter=0,clock=0,register=p.register,last=0,hp=0,lp=0,rng=random(p.seed),sample=null,digiOwner=null,digiPhase=0,samplePos=0,writeCount=0,manual=false;
  const hpR=Math.exp(-tau*20/rate);
  function configure(next){const n=validate({...p,...next});if(n.seed!==p.seed)rng=random(n.seed);if(n.mode!==p.mode||n.digi!==p.digi){panic();}p=n;if(p.mode==="synth"||!digiOwner)register=p.register;}
  function noteOn(id,note,velocity=1,bend=0){
@@ -57,12 +57,12 @@ function engine(rate){
   if(p.mode!=="synth"&&p.digi==="sample"&&!sample)return false;
   voices=voices.filter(v=>v.id!==id);if(voices.length>=3){const i=voices.findIndex(v=>v.releasing);voices.splice(i<0?0:i,1);}
   const v={id,note,velocity:clamp(velocity,0,1),bend:clamp(bend,-200,200),phase:0,env:0,age:0,releasing:false,releaseStart:0,releaseAge:0,serial:++counter,noise:0};
-  voices.push(v);if(p.mode!=="synth"){digiOwner=v;digiPhase=samplePos=clock=0;writeCount=0;}return true;
+  manual=false;voices.push(v);if(p.mode!=="synth"){digiOwner=v;digiPhase=samplePos=clock=0;writeCount=0;}return true;
  }
  function noteOff(id){const v=voices.find(v=>v.id===id);if(v&&!v.releasing){v.releasing=true;v.releaseStart=v.env;v.releaseAge=0;}}
  function bendPrefix(prefix,cents){if(Number.isFinite(cents))for(const v of voices)if(v.id.startsWith(prefix))v.bend=clamp(cents,-200,200);}
- function silencePrefix(prefix){voices=voices.filter(v=>!v.id.startsWith(prefix));if(digiOwner&&!voices.includes(digiOwner)){digiOwner=null;clock=0;}}
- function panic(){voices=[];digiOwner=null;clock=0;register=p.register;last=hp=lp=0;manual=false;}
+ function silencePrefix(prefix){voices=voices.filter(v=>!v.id.startsWith(prefix));if(digiOwner&&!voices.includes(digiOwner)){digiOwner=voices.findLast(v=>!v.releasing)||null;digiPhase=samplePos=clock=0;}if(!voices.length)panic();}
+ function panic(){voices=[];digiOwner=null;clock=0;register=p.register;last=hp=lp=0;manual=false;writeCount=0;rng=random(p.seed);}
  function setSample(s){if(!s||!(s.samples instanceof Float32Array)||!Number.isInteger(s.rate)||s.rate<8000||s.rate>96000||!s.samples.length||s.samples.length>s.rate*10)throw Error("Invalid sample");panic();sample={rate:s.rate,samples:s.samples.slice()};}
  function clearSample(){panic();sample=null;}
  function writeRegister(value){if(!Number.isInteger(value)||value<0||value>15)throw Error("Invalid register");if(!voices.length&&!manual){last=p.offset*(p.model==="6581"?.65:.025)*register/15;hp=lp=0;}p={...p,register:value};register=value;manual=true;}
@@ -82,16 +82,17 @@ function engine(rate){
    if(digiOwner&&!voices.includes(digiOwner)){digiOwner=voices.findLast(v=>!v.releasing)||null;digiPhase=samplePos=clock=0;}
    const owner=p.mode!=="synth"?digiOwner:null;
    if(owner){
-    if(clock<=0){
+    if(p.digi==="sample"&&samplePos>=sample.samples.length){register=8;}
+    else if(clock<=0){
      let x;
      if(p.digi==="sample"){const at=Math.floor(samplePos);x=sample&&at<sample.samples.length?sample.samples[at]:0;}
      else x=wave(p.digi,digiPhase,p.pulse,2*rng()-1);
      register=nibble(x*owner.env*owner.velocity);writeCount++;
-     const interval=rate/Math.min(rate,p.writeRate)*(1+(2*rng()-1)*p.jitter);
-     clock+=Math.max(1,interval);
+     const interval=Math.max(1,rate/Math.min(rate,p.writeRate)*(1+(2*rng()-1)*p.jitter));
+     clock+=interval;
      digiPhase=(digiPhase+hz(owner)*interval/rate)%1;
-     if(sample)samplePos+=sample.rate*interval/rate*2**((owner.note-60+owner.bend/100)/12);
-    }clock--;
+     if(p.digi==="sample")samplePos+=sample.rate*interval/rate*2**((owner.note-60+owner.bend/100)/12);
+    }if(clock>0)clock--;
    }else register=p.register;
    // A shared register really scales every sounding oscillator. Digi-only has no oscillator carrier.
    lp+=alpha*((p.mode==="digi"?0:sum)-lp);
@@ -114,12 +115,12 @@ globalThis.SpectralGlitch=Object.freeze({defaults,ranges,validate,nibble,mixer,p
 if(typeof document==="undefined")return;
 const G=globalThis.SpectralGlitch,$=id=>document.getElementById(id),fields=Object.keys(G.defaults),held=new Map(),keys=new Map(),ports=new Map(),sustain=new Set(),deferred=new Set(),bends=new Map(),bindings=new Map();
 const codes=["KeyZ","KeyS","KeyX","KeyD","KeyC","KeyV","KeyG","KeyB","KeyH","KeyN","KeyJ","KeyM","KeyQ","Digit2","KeyW","Digit3","KeyE","KeyR","Digit5","KeyT","Digit6","KeyY","Digit7","KeyU"],names=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
-let p={...G.defaults},ctx,processor,source,engine,analyser,starting=null,octave=4,midi=null,midiToken=0,learn=null,loadedSample=null,sampleToken=0,patchToken=0,capture=null,take=null;
+let p={...G.defaults},ctx,processor,source,engine,analyser,starting=null,octave=4,midi=null,midiToken=0,learn=null,loadedSample=null,sampleToken=0,patchToken=0,capture=null,take=null,auditionToken=0;
 const status=msg=>$("glitch-status").textContent=msg;
-function read(){const next={};for(const k of fields)next[k]=typeof G.defaults[k]==="number"?Number($("g-"+k).value):$("g-"+k).value;return G.validate(next);}
+function read(){const next={};for(const k of fields){const value=$("g-"+k).value;if(typeof G.defaults[k]==="number"&&value==="")throw Error("Enter "+k);next[k]=typeof G.defaults[k]==="number"?Number(value):value;}return G.validate(next);}
 function show(){for(const k of Object.keys(G.ranges))$("g-"+k+"-out").textContent=String(p[k]);}
 function change(k){
- try{const next=read();if(next.mode!==p.mode||next.digi!==p.digi)panic();p=next;if(engine){engine.configure(p);if(k==="register"&&p.mode==="synth")engine.writeRegister(p.register);}show();}
+ try{const next=read();if(next.mode!==p.mode||next.digi!==p.digi)panic();p=next;if(engine){if(k==="register"&&p.mode==="synth")engine.writeRegister(p.register);engine.configure(p);}show();}
  catch(e){status(e.message);}
 }
 function apply(next){p=G.validate(next);panic();for(const k of fields)$("g-"+k).value=String(p[k]);if(engine)engine.configure(p);show();}
@@ -144,12 +145,12 @@ async function start(){
 }
 function sync(){const active=new Set([...held.values()].map(v=>v.note));for(const [note,button]of keys)button.classList.toggle("active",active.has(note));}
 async function press(id,note,velocity=1,bend=0){
- if(document.hidden||held.has(id))return;const token={note};held.set(id,token);sync();
+ if(document.hidden||held.has(id))return;auditionToken++;const token={note};held.set(id,token);sync();
  try{await start();if(held.get(id)!==token||document.hidden)return;const cents=id.startsWith("m:")?(bends.get(id.slice(0,id.lastIndexOf(":")+1))||0):bend;if(!engine.noteOn(id,note,velocity,cents)){held.delete(id);status("Load a sample or choose another digi source");sync();}}
  catch(e){if(held.get(id)===token)held.delete(id);sync();status(e.message);}
 }
 function release(id){held.delete(id);engine?.noteOff(id);sync();}
-function panic(){held.clear();sustain.clear();deferred.clear();engine?.panic();sync();}
+function panic(){auditionToken++;held.clear();sustain.clear();deferred.clear();engine?.panic();sync();}
 function keyboard(){
  const el=$("glitch-keys");el.replaceChildren();keys.clear();let white=0;
  for(let i=0;i<24;i++){const note=(octave+1)*12+i,n=names[note%12],black=n.includes("♯"),b=document.createElement("button");b.type="button";b.className="key "+(black?"black":"white");b.textContent=n;const hint=document.createElement("small");hint.textContent=codes[i].replace("Key","").replace("Digit","");b.append(hint);b.setAttribute("aria-label",n+Math.floor(note/12-1));
@@ -167,7 +168,7 @@ function clear(prefix,immediate){
  if(immediate)engine?.silencePrefix(prefix);
 }
 function midiMessage(port,event){
- if(!midi||ports.get(port.id)!==port)return;const a=event.data;if(!a||a.length!==3||a[1]>127||a[2]>127)return;
+ if(!midi||ports.get(port.id)!==port)return;const a=event.data;if(!a||a.length!==3||!Array.from(a).every(x=>Number.isInteger(x)&&x>=0&&x<=255)||a[1]>127||a[2]>127)return;
  const k=a[0]&240,ch=prefix(port.id)+(a[0]&15)+":",id=ch+a[1],cc=a[1],value=a[2];
  if(k===224){const v=cc+128*value,cents=200*(v-8192)/(v>=8192?8191:8192);bends.set(ch,cents);if(!document.hidden)engine?.bendPrefix(ch,cents);return;}
  if(document.hidden)return;
@@ -202,13 +203,13 @@ $("glitch-clear-learn").addEventListener("click",()=>{bindings.clear();learn=nul
 for(const k of fields)$( "g-"+k).addEventListener("input",()=>change(k));
 const presets={classic:{...G.defaults,mode:"synth",offset:0},digi:{...G.defaults,mode:"digi",digi:"triangle",writeRate:4000,offset:1},hybrid:G.defaults,broken:{...G.defaults,mode:"hybrid",wave:"saw",digi:"pulse",writeRate:2500,offset:1,jitter:.25},clean:{...G.defaults,mode:"digi",model:"8580",offset:1},sample:{...G.defaults,mode:"digi",digi:"sample",offset:1}};
 $("glitch-preset-load").addEventListener("click",()=>{const k=$("glitch-preset").value;if(Object.hasOwn(presets,k))apply(presets[k]);});
-$("glitch-register-test").addEventListener("click",async()=>{try{await start();if(document.hidden)return;panic();const value=p.register===15?0:15;$("g-register").value=String(value);p={...p,register:value};engine.writeRegister(value);show();status("Register step audition · no oscillator");}catch(e){status(e.message);}});
+$("glitch-register-test").addEventListener("click",async()=>{panic();const token=auditionToken;try{await start();if(document.hidden||token!==auditionToken)return;const value=p.register===15?0:15;$("g-register").value=String(value);p={...p,register:value};engine.writeRegister(value);show();status("Register step audition · no oscillator");}catch(e){status(e.message);}});
 $("glitch-sample").addEventListener("change",async()=>{const el=$("glitch-sample"),file=el.files?.[0],token=++sampleToken;if(!file)return;try{if(file.size>16*1024*1024)throw Error("Sample exceeds 16 MiB");const s=G.parseWav(new Uint8Array(await file.arrayBuffer()));if(token!==sampleToken)return;panic();loadedSample=s;engine?.setSample(s);apply({...p,digi:"sample",mode:"digi"});$("glitch-sample-status").textContent=(s.samples.length/s.rate).toFixed(2)+" s · "+s.rate+" Hz · C4 original pitch";}catch(e){if(token===sampleToken)status(e.message);}finally{if(token===sampleToken)el.value="";}});
 $("glitch-clear-sample").addEventListener("click",()=>{sampleToken++;panic();loadedSample=null;engine?.clearSample();$("glitch-sample-status").textContent="No sample loaded";if(p.digi==="sample")apply({...p,digi:"sine"});});
 $("glitch-save-patch").addEventListener("click",()=>download(JSON.stringify({schema:"spectral.glitch.v1",settings:p,octave},null,2)+"\n","application/json","spectral-glitch-patch.json"));
 $("glitch-load-patch").addEventListener("change",async()=>{const el=$("glitch-load-patch"),file=el.files?.[0],token=++patchToken;if(!file)return;try{if(file.size>65536)throw Error("Patch too large");const x=JSON.parse(await file.text());if(token!==patchToken)return;if(x.schema!=="spectral.glitch.v1"||!Number.isInteger(x.octave)||x.octave<1||x.octave>7)throw Error("Invalid glitch patch");const next=G.validate(x.settings);apply(next);octave=x.octave;keyboard();status("Patch loaded · sample bytes not included");}catch(e){if(token===patchToken)status(e.message);}finally{if(token===patchToken)el.value="";}});
 for(const [id,d]of [["glitch-oct-down",-1],["glitch-oct-up",1]])$(id).addEventListener("click",()=>{panic();octave=Math.max(1,Math.min(7,octave+d));keyboard();});
-document.addEventListener("keydown",e=>{if(e.code==="Escape"){panic();return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,select,textarea,button,[contenteditable]"))return;const i=codes.indexOf(e.code);if(i<0)return;e.preventDefault();press("k:"+e.code,(octave+1)*12+i);});
+document.addEventListener("keydown",e=>{if(e.code==="Escape"){panic();return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,select,textarea,[contenteditable]"))return;const i=codes.indexOf(e.code);if(i<0)return;e.preventDefault();press("k:"+e.code,(octave+1)*12+i);});
 document.addEventListener("keyup",e=>{if(codes.includes(e.code))release("k:"+e.code);});
 window.addEventListener("blur",panic);document.addEventListener("visibilitychange",()=>{if(document.hidden){panic();recToken++;finishCapture();}});
 const canvas=$("glitch-scope"),g=canvas.getContext("2d"),buffer=new Uint8Array(1024);
