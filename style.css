@@ -40,3 +40,6 @@ button:disabled{opacity:.5;cursor:default}
 
 /* SYNTH-005 */
 .industrial{margin-top:10px}.matrix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.route{display:grid;gap:5px;border:1px solid var(--line);padding:8px;min-width:0;font-size:12px}.route select{width:100%}#spectrum{height:90px;margin-top:5px}#patch-load{max-width:100%}@media(max-width:750px){.matrix{grid-template-columns:1fr}}
+
+/* SYNTH-006 */
+#genSeed{max-width:12em}.route h3{margin:0 0 4px}.route .mono{overflow-wrap:anywhere}

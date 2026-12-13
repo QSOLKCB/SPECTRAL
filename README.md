@@ -15,7 +15,7 @@ The repository combines a root quantum instrument prototype, six existing zero-i
 
 | Area | Description |
 |---|---|
-| [Quantum Instrument](index.html) | Root browser-native SYNTH-005 instrument with independent qubit, qutrit and two-qubit joint modes and an industrial synthesis rack. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
+| [Quantum Instrument](index.html) | Root browser-native SYNTH-006 instrument with independent qubit, qutrit and two-qubit joint modes, industrial synthesis and generative performance. Polyphonic Web Audio synthesis controlled by a simulated qubit; continuous rotation, FM, distortion, presets, optional Web MIDI and live waveform. No physical quantum hardware or deterministic audio-export claim. |
 | [APP](APP/) | Browser-native **SPECTRAL Deterministic Sonification Workbench 2.0**. Open `APP/index.html` directly. No server, Node, npm, build system, or network connection required. Supports Canonical Strict and Replay Safe determinism modes, WAV export, fingerprints, manifests, hashes, and derivative-lineage documentation. |
 | [E8/APP](E8/APP/) | Browser-native **SPECTRAL E8 Geometry Studio 1.0**. A fast musical instrument for exploring all 240 E8 roots across an evolving eight-dimensional Cartan torus, with Canonical Deterministic, Replay-Safe, and explicitly Non-Deterministic Creative modes, long-form WAV rendering, scene morphing, spatial variants, and provenance bundles. |
 | [E8](E8/) | E8-inspired signal generators, astronomical-data sonification, triality/φ mappings, QEC-oriented event mapping, WAV material, experimental visualization code, and the E8 Geometry Studio above. |
@@ -39,7 +39,7 @@ cd SPECTRAL
 Open any application directly in a modern browser:
 
 ```text
-index.html                     Quantum Instrument (SYNTH-005 — The Industrial Machine)
+index.html                     Quantum Instrument (SYNTH-006 — The Generative Engine)
 APP/index.html                 Deterministic Sonification Workbench 2.0
 E8/APP/index.html              E8 Geometry Studio 1.0
 SMBH/index.html                Photon-Sphere Sonification Laboratory 1.0
@@ -117,6 +117,12 @@ Save/load patch JSON preserves synthesis/routing controls, current pure states o
 Live recording taps post-master/post-panic-gate stereo PCM via ScriptProcessorNode (deprecated browser API retained for direct-file compatibility), up to 30 seconds at the context sample rate, 8–192 kHz. Stop/Save exports stereo PCM16 WAV; reaching the limit or hiding the tab stops capture and retains the take for explicit download. No network, microphone, deterministic audio identity or sample-accurate replay is claimed. Hardware/browser recording qualification is separate from automated tests.
 
 Industrial Forge, Rust Cathedral and Machine Clock are new factory patches. Existing presets default to the original synthesis settings.
+
+## SYNTH-006 — The Generative Engine
+
+Hold a note (try D4) or chord with Generative mode enabled. The existing arpeggiator is mutually exclusive; both share its tempo and gate. Three independent seeded state streams operate at configurable 1–8 steps per beat. A evolves a qubit with Y rotation and samples its computational probabilities for bass intervals. B evolves a qutrit with alternating λ5/λ1 rotations and samples computational probabilities for scale degrees; phrase index changes the degree offset and octave. C evolves a separate pair with XX and IY rotations then measures in the joint Z basis; outcomes 00/01/10/11 select kick/hat/snare/tom. Each lane has a signed rotation rate. Density gates events using the lane's own seeded stream. The pure logical step API is repeatable for the same seed, configuration and admitted input sequence; playback timing, browser scheduling and captured audio are not deterministic.
+
+Independent streams are separate from the live synth state: they do not collapse or modify the existing state engine, and continue to generate when the live timbre quantum-modulation checkbox is off. Lane readouts distinguish an allocator refusal from a scheduled event. Percussion is synthesized locally, with transient sources sharing the 12-voice allocation. The absolute grid emits at most one event per lane per animation frame, counts missed ticks and does not replay them; only admitted events advance logical state. Releasing all roots, panic, changing the generator controls or tempo, and mode/preset transitions restart streams. No new events without held notes; existing release tails may decay. The optional generative member in spectral.patch.v1 stores settings; old patches without that member load with generation disabled. PRNG cursor and live transport are not serialized. Factory instruments: Singularity, Lattice Dreams and Entropy Factory. No external dependencies or physical quantum randomness.
 
 ## Reproducibility
 
