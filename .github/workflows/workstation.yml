@@ -10,6 +10,8 @@ on:
       - 'tests/glitch.test.js'
       - 'js/**'
       - 'tests/synth.test.js'
+      - 'tests/pages.test.js'
+      - '.nojekyll'
       - 'research/**'
       - '.github/workflows/workstation.yml'
   pull_request:
@@ -21,6 +23,8 @@ on:
       - 'tests/glitch.test.js'
       - 'js/**'
       - 'tests/synth.test.js'
+      - 'tests/pages.test.js'
+      - '.nojekyll'
       - 'research/**'
       - '.github/workflows/workstation.yml'
   workflow_dispatch:
@@ -39,5 +43,6 @@ jobs:
           bun-version: '1.4.5'
       - run: bun --version
       - run: bun test tests/synth.test.js
+      - run: bun test tests/pages.test.js
       - run: bun test tests/glitch.test.js
       - run: bun test research/

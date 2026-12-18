@@ -16,6 +16,16 @@ package manager, network access or account is required to play. The public
 Pages site is optional. Enable Audio with a click if the browser requires it.
 The startup mathematical check should report 190 PASS.
 
+If the hosted keyboard stays blank, reload the page once. The workstation
+retries missing engines, controls and styles once on HTTP(S). If the HTML
+itself arrives empty, no recovery script can run. Use the local copy above.
+
+Maintainers can check the eight instrument pages and their assets offline
+with `bun test tests/pages.test.js`. After Pages deploys, run
+`SPECTRAL_CHECK_PAGES=1 bun test tests/pages.test.js` from the published
+commit to compare the live responses with the local bytes. This opt-in
+check fails on empty HTTP 200 responses and stale files.
+
 ## 2. Perform
 
 - Computer keys Z–M / Q–U, mouse or touch, or a connected MIDI controller.

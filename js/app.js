@@ -221,6 +221,8 @@ globalThis.SpectralWorkstation = (function workstation(C){
 (function app(){
 "use strict";
 if(typeof document==="undefined")return;
+// A blank dependency must not install a partial UI. pages.js can retry startup.
+if(!globalThis.SpectralPair || !globalThis.SpectralAudio)return;
 const Q=globalThis.SpectralQuantum,T=globalThis.SpectralQutrit,E=globalThis.SpectralPair,A=globalThis.SpectralAudio,I=globalThis.SpectralIndustrial,G=globalThis.SpectralGenerative,C=globalThis.SpectralComposer,W=globalThis.SpectralWorkstation,$=id=>document.getElementById(id),held=new Map(),buttons=new Map(),status=$("status");
 let s=Q.reset(),q=T.basis(),pair=E.basis(),dimension=2,rng=Q.random(420),oct=4,ok=false,lastMotion=null,midi=null;
 let lfoPhase=0,lfoClock=null,arpClock=null,arpIndex=0,arpVoice=null,arpOff=0,recordPending=null,finishedWav=null;
